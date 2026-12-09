@@ -245,6 +245,7 @@ html[data-theme="dark"]{
 
     <button class="nb" onclick="irAAdminTab('adm-minimos')">Stock mínimo</button>
     <button class="nb ncargapdf" onclick="cerrarSubmenusNav();showSec('cargapdf',this)">Carga PDF</button>
+    <button class="nb ndpico" onclick="cerrarSubmenusNav();showSec('dpico',this)">Despachos Pico</button>
 
     <button class="nb" onclick="showSec('hist',this)">Historial</button>
 
@@ -253,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 26/11 11:00</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 09/12 12:40</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -649,6 +650,29 @@ html[data-theme="dark"]{
       <button class="btn btnp" onclick="factClienteAgregar()">➕ Agregar</button>
     </div>
     <div style="overflow-x:auto;margin-top:8px"><table><thead><tr><th>Razón social</th><th>CUIT</th><th>Condición IVA</th><th>Domicilio</th><th>Tipo sugerido</th><th></th></tr></thead><tbody id="fact-clientes-body"></tbody></table></div>
+  </div>
+</div>
+
+<div id="sec-dpico" class="sec">
+  <div class="stit">Despachos de Pico → Bs As</div>
+  <div class="card">
+    <div class="ct">Agregar despachos recibidos</div>
+    <div class="t2" style="font-size:12px;margin-bottom:8px">Pegá los números de despacho que te manda Pico (uno por renglón o separados por coma). Después marcás AUTO o SALI y cargás el número de guía de LAKAUT.</div>
+    <div class="fr">
+      <div class="ff" style="max-width:420px"><label>Números de despacho</label><textarea id="dp-nuevos" rows="3" style="width:100%;background:var(--bg3);color:var(--tx);border:1px solid var(--bd2);border-radius:var(--rs);padding:6px" placeholder="26258ZFE3012345K&#10;26258ZFE1067890J"></textarea></div>
+      <div class="ff" style="max-width:130px"><label>Modo</label><select id="dp-modo-def"><option value="">—</option><option>AUTO</option><option>SALI</option></select></div>
+      <button class="btn btnp" onclick="dpAgregar()">➕ Agregar</button>
+    </div>
+    <div id="dp-msg" style="font-size:12px;margin-top:6px"></div>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <div class="fr" style="align-items:flex-end">
+      <div class="ct" style="margin:0">Despachos recibidos</div>
+      <div class="ff" style="max-width:200px"><label>Buscar</label><input id="dp-buscar" oninput="dpRender()" placeholder="número o guía"/></div>
+      <div class="ff" style="max-width:170px"><label>Mostrar</label><select id="dp-filtro" onchange="dpRender()"><option value="">Todos</option><option value="singuia">Sin guía LAKAUT</option><option value="conguia">Con guía</option></select></div>
+    </div>
+    <div id="dp-resumen" class="t2" style="font-size:12px;margin:6px 0"></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Despacho</th><th>Modo</th><th>Guía LAKAUT</th><th>Estado</th><th>Ingresó</th><th></th></tr></thead><tbody id="dp-body"></tbody></table></div>
   </div>
 </div>
 
@@ -2309,6 +2333,7 @@ function showSec(id,btn){
   if(id==='nuevoprod'){ if(!sabInsumoIndices.length) agregarInsumoSabana(); loadRecetasSabana(); }
   if(id==='avisoscompra') abrirAvisosCompra();
   if(id==='fact') factAbrir();
+  if(id==='dpico') dpAbrir();
   if(id==='cargapdf') abrirCargaPdf();
   if(id==='et19vinc') initVincularET19();
   if(id==='et19exp') initExplorarET19();
@@ -8762,6 +8787,67 @@ function packingDeReceta(rec, qty){
   };
 }
 
+// ===================== DESPACHOS DE PICO → BS AS (AUTO / SALI + guía LAKAUT) =====================
+let dpLista = [];
+function dpNorm(x){ return String(x||'').toUpperCase().replace(/[\s.\-]/g,''); }
+function dpMsg(t,ok){ const m=document.getElementById('dp-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
+function dpErr(e){ return '⚠ '+e.message+(/despachos_pico|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "despachos_pico_setup.sql" en Supabase.':''); }
+async function dpAbrir(){
+  try{ dpLista = await sbFetch('despachos_pico?select=*&order=created_at.desc&limit=1000',{method:'GET',headers:{'Prefer':''}})||[]; dpMsg(''); }
+  catch(e){ dpMsg(dpErr(e)); }
+  dpRender();
+}
+async function dpAgregar(){
+  const txt=document.getElementById('dp-nuevos').value;
+  const nums=[...new Set(txt.split(/[\n,;]+/).map(dpNorm).filter(Boolean))];
+  if(!nums.length){ dpMsg('Pegá al menos un número de despacho.'); return; }
+  const ya=new Set(dpLista.map(d=>d.id));
+  const nuevos=nums.filter(n=>!ya.has(n)), repetidos=nums.length-nuevos.length;
+  if(!nuevos.length){ dpMsg('Esos despachos ya estaban cargados.'); return; }
+  const modo=document.getElementById('dp-modo-def').value||null;
+  const quien=(typeof getUserLabel==='function'&&getUserLabel())||'';
+  const rows=nuevos.map(n=>({id:n,despacho:n,modo,guia_lakaut:null,creado_por:quien}));
+  try{
+    await sbFetch('despachos_pico',{method:'POST',headers:{'Prefer':'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(rows)});
+    document.getElementById('dp-nuevos').value='';
+    dpMsg('✓ Agregados '+nuevos.length+(repetidos?' ('+repetidos+' ya estaban)':''),true);
+    await dpAbrir();
+  }catch(e){ dpMsg(dpErr(e)); }
+}
+async function dpGuardar(id,campo,valor){
+  const d=dpLista.find(x=>x.id===id); if(!d) return;
+  const v=(valor||'').trim()||null; const upd={[campo]:v};
+  if(campo==='guia_lakaut') upd.guia_at = v ? new Date().toISOString() : null;
+  try{
+    await sbFetch('despachos_pico?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify(upd)});
+    Object.assign(d,upd); dpRender();
+  }catch(e){ dpMsg(dpErr(e)); }
+}
+async function dpBorrar(id){
+  if(!confirm('¿Sacar el despacho '+id+' de la lista?')) return;
+  try{ await sbFetch('despachos_pico?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}}); dpLista=dpLista.filter(x=>x.id!==id); dpRender(); }
+  catch(e){ dpMsg(dpErr(e)); }
+}
+function dpRender(){
+  const body=document.getElementById('dp-body'); if(!body) return;
+  const q=dpNorm(document.getElementById('dp-buscar').value), f=document.getElementById('dp-filtro').value;
+  const lista=dpLista.filter(d=>(!q||dpNorm(d.despacho).includes(q)||dpNorm(d.guia_lakaut).includes(q)) && (!f||(f==='singuia'?!d.guia_lakaut:!!d.guia_lakaut)));
+  const sinG=dpLista.filter(d=>!d.guia_lakaut).length;
+  document.getElementById('dp-resumen').innerHTML='<b>'+dpLista.length+'</b> despachos · <span style="color:var(--gr)"><b>'+(dpLista.length-sinG)+'</b> con guía</span> · <span style="color:var(--yw)"><b>'+sinG+'</b> sin guía LAKAUT</span>';
+  const inp='style="font-size:12px;padding:4px 6px;background:var(--bg3);border:1px solid var(--bd2);border-radius:var(--rs);color:var(--tx)"';
+  body.innerHTML=lista.length?lista.map(d=>{
+    const idq=escPror(d.id).replace(/'/g,'');
+    const fecha=d.created_at?new Date(d.created_at).toLocaleDateString('es-AR'):'';
+    return `<tr>
+      <td class="mono" style="font-size:12px">${escPror(d.despacho)}</td>
+      <td><select ${inp} onchange="dpGuardar('${idq}','modo',this.value)"><option value="">—</option>${['AUTO','SALI'].map(m=>`<option ${d.modo===m?'selected':''}>${m}</option>`).join('')}</select></td>
+      <td><input ${inp} style="width:150px" value="${escPror(d.guia_lakaut||'')}" placeholder="N° de guía" onchange="dpGuardar('${idq}','guia_lakaut',this.value)"/></td>
+      <td>${d.guia_lakaut?'<span style="color:var(--gr);font-weight:700">✓ Recibido · guía hecha</span>':'<span style="color:var(--yw)">Recibido · falta guía</span>'}</td>
+      <td class="t2" style="font-size:11px">${escPror(fecha)}${d.creado_por?' · '+escPror(d.creado_por):''}</td>
+      <td><button class="btn" onclick="dpBorrar('${idq}')">✕</button></td></tr>`;
+  }).join(''):'<tr><td colspan="6" class="t2">Sin despachos.</td></tr>';
+}
+
 // ===================== FACTURACIÓN (comprobantes internos) =====================
 let factPrecios=[], factClientes=[], factComps=[], factItems=[];
 const FACT_TIPOS={FA:'Factura A',FB:'Factura B',FC:'Factura C',FE:'Factura E',RM:'Remito',PR:'Presupuesto de venta'};
@@ -9389,7 +9475,7 @@ function showToast(msg, ms=6000){
   setTimeout(()=>{ t.remove(); }, ms);
 }
 
-const SECTION_NAMES = {calc:'Stock General', sal:'Salidas', liq:'Liquidación', stock:'Stock', hist:'Historial', adm:'Admin', term:'ZFE1', cargapdf:'Carga PDF', insimp:'Insumos importados', pend:'Control de descuentos', comprasreal:'Compras realizadas', et19vinc:'ET19 · Vincular', et19exp:'ET19 · Explorar'};
+const SECTION_NAMES = {calc:'Stock General', sal:'Salidas', liq:'Liquidación', stock:'Stock', hist:'Historial', adm:'Admin', term:'ZFE1', cargapdf:'Carga PDF', dpico:'Despachos Pico', insimp:'Insumos importados', pend:'Control de descuentos', comprasreal:'Compras realizadas', et19vinc:'ET19 · Vincular', et19exp:'ET19 · Explorar'};
 function getPresenceContext(){
   if(currentSectionId==='sal' && typeof salidaActiva!=='undefined' && salidaActiva) return 'Salida '+salidaActiva.nro;
   return null;
