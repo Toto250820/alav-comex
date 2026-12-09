@@ -245,7 +245,7 @@ html[data-theme="dark"]{
 
     <button class="nb" onclick="irAAdminTab('adm-minimos')">Stock mínimo</button>
     <button class="nb ncargapdf" onclick="cerrarSubmenusNav();showSec('cargapdf',this)">Carga PDF</button>
-    <button class="nb ndpico" onclick="cerrarSubmenusNav();showSec('dpico',this)">Despachos Pico</button>
+    <button class="nb ndpico" onclick="cerrarSubmenusNav();showSec('dpico',this)">Despachos Pico <span id="dp-badge" style="display:none;background:var(--rd);color:#fff;border-radius:9px;padding:0 6px;font-size:10px;font-weight:700;margin-left:3px"></span></button>
 
     <button class="nb" onclick="showSec('hist',this)">Historial</button>
 
@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 09/12 13:05</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 09/12 13:30</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -8792,7 +8792,7 @@ function dpNorm(x){ return String(x||'').toUpperCase().replace(/[\s.\-]/g,''); }
 function dpMsg(t,ok){ const m=document.getElementById('dp-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
 function dpErr(e){ return '⚠ '+e.message+(/despachos_pico|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "despachos_pico_setup.sql" en Supabase.':''); }
 async function dpAbrir(){
-  try{ dpLista = await sbFetch('despachos_pico?select=*&order=created_at.desc&limit=1000',{method:'GET',headers:{'Prefer':''}})||[]; dpMsg(''); }
+  try{ dpLista = await sbFetch('despachos_pico?select=*&order=created_at.desc&limit=1000',{method:'GET',headers:{'Prefer':''}})||[]; dpVistos=new Set(dpLista.map(r=>r.id)); dpMsg(''); }
   catch(e){ dpMsg(dpErr(e)); }
   dpRender();
 }
@@ -8837,19 +8837,43 @@ async function dpBorrar(id){
   try{ await sbFetch('despachos_pico?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}}); dpLista=dpLista.filter(x=>x.id!==id); dpRender(); }
   catch(e){ dpMsg(dpErr(e)); }
 }
+function dpAbierto(d){ return !d.modo || !d.recibido_at || !d.guia_lakaut; }
+function dpBadge(){
+  const n=dpLista.filter(dpAbierto).length;
+  const b=document.getElementById('dp-badge'); if(!b) return;
+  b.textContent=n; b.style.display=n?'inline-block':'none';
+}
+let dpVistos=null, dpPollOcupado=false;
+async function dpPoll(){
+  if(dpPollOcupado) return; dpPollOcupado=true;
+  try{
+    const rows = await sbFetch('despachos_pico?select=*&order=created_at.desc&limit=1000',{method:'GET',headers:{'Prefer':''}})||[];
+    const primera = dpVistos===null;
+    const nuevos = primera ? [] : rows.filter(r=>!dpVistos.has(r.id));
+    dpLista = rows; dpVistos = new Set(rows.map(r=>r.id));
+    const n = rows.filter(dpAbierto).length;
+    if(primera && n) showToast('📥 Despachos Pico: hay '+n+' pendiente'+(n!==1?'s':'')+' por revisar / cerrar',9000);
+    else if(nuevos.length) showToast('📥 Pico cargó '+nuevos.length+' despacho'+(nuevos.length!==1?'s':'')+' nuevo'+(nuevos.length!==1?'s':'')+': '+nuevos.slice(0,3).map(x=>x.despacho).join(', ')+(nuevos.length>3?'…':''),12000);
+    if(document.getElementById('sec-dpico').classList.contains('active')) dpRender(); else dpBadge();
+  }catch(e){ /* sin tabla o sin red: no molesta */ }
+  dpPollOcupado=false;
+}
+setTimeout(dpPoll, 4000);
+setInterval(dpPoll, 60000);
 function dpRender(){
   const body=document.getElementById('dp-body'); if(!body) return;
+  dpBadge();
   const q=dpNorm(document.getElementById('dp-buscar').value), f=document.getElementById('dp-filtro').value;
   const lista=dpLista.filter(d=>(!q||dpNorm(d.despacho).includes(q)||dpNorm(d.guia_lakaut).includes(q)) && (!f||(f==='pend'?!d.recibido_at:f==='singuia'?(d.recibido_at&&!d.guia_lakaut):!!d.guia_lakaut)));
   const nPend=dpLista.filter(d=>!d.recibido_at).length, nSinG=dpLista.filter(d=>d.recibido_at&&!d.guia_lakaut).length, nG=dpLista.filter(d=>d.guia_lakaut).length;
-  document.getElementById('dp-resumen').innerHTML='<b>'+dpLista.length+'</b> despachos · <span style="color:var(--rd)"><b>'+nPend+'</b> por recibir</span> · <span style="color:var(--yw)"><b>'+nSinG+'</b> recibidos sin guía</span> · <span style="color:var(--gr)"><b>'+nG+'</b> con guía hecha</span>';
+  document.getElementById('dp-resumen').innerHTML='<b>'+dpLista.length+'</b> despachos · <span style="color:var(--rd)"><b>'+nPend+'</b> por recibir</span> · <span style="color:var(--yw)"><b>'+nSinG+'</b> recibidos sin guía</span> · <span style="color:var(--gr)"><b>'+nG+'</b> con guía hecha</span> · <span style="color:var(--yw)"><b>'+dpLista.filter(d=>!d.modo).length+'</b> sin AUTO/SALI</span>';
   const inp='style="font-size:12px;padding:4px 6px;background:var(--bg3);border:1px solid var(--bd2);border-radius:var(--rs);color:var(--tx)"';
   body.innerHTML=lista.length?lista.map(d=>{
     const idq=escPror(d.id).replace(/'/g,'');
     const fecha=d.created_at?new Date(d.created_at).toLocaleDateString('es-AR'):'';
-    return `<tr>
+    return `<tr class="${dpAbierto(d)?'warn':''}">
       <td class="mono" style="font-size:12px">${escPror(d.despacho)}</td>
-      <td><select ${inp} onchange="dpGuardar('${idq}','modo',this.value)"><option value="">—</option>${['AUTO','SALI'].map(m=>`<option ${d.modo===m?'selected':''}>${m}</option>`).join('')}</select></td>
+      <td><select ${inp}${d.modo?'':' title="Falta AUTO / SALI"'} onchange="dpGuardar('${idq}','modo',this.value)"><option value="">—</option>${['AUTO','SALI'].map(m=>`<option ${d.modo===m?'selected':''}>${m}</option>`).join('')}</select></td>
       <td>${d.recibido_at
           ? '<span style="color:var(--gr);font-weight:700">✓ Recibido</span> <span class="t2" style="font-size:11px">'+escPror(new Date(d.recibido_at).toLocaleDateString('es-AR'))+(d.recibido_por?' · '+escPror(d.recibido_por):'')+'</span> <button class="btn" style="padding:2px 6px;font-size:10px" onclick="dpRecibido(\''+idq+'\',false)">deshacer</button>'
           : '<span style="color:var(--rd)">En Pico · por recibir</span> <button class="btn btnp" style="padding:3px 8px;font-size:11px" onclick="dpRecibido(\''+idq+'\',true)">📥 Marcar recibido</button>'}</td>
