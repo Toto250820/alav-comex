@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 09/12 12:40</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 09/12 13:05</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -656,11 +656,10 @@ html[data-theme="dark"]{
 <div id="sec-dpico" class="sec">
   <div class="stit">Despachos de Pico → Bs As</div>
   <div class="card">
-    <div class="ct">Agregar despachos recibidos</div>
-    <div class="t2" style="font-size:12px;margin-bottom:8px">Pegá los números de despacho que te manda Pico (uno por renglón o separados por coma). Después marcás AUTO o SALI y cargás el número de guía de LAKAUT.</div>
+    <div class="ct">Agregar despachos (carga Pico)</div>
+    <div class="t2" style="font-size:12px;margin-bottom:8px">Pico carga el número de despacho (uno por renglón o separados por coma) y aprieta <b>Agregar</b>. En Bs As se revisa si es AUTO o SALI, se marca como <b>recibido</b> y recién ahí se carga la guía de LAKAUT.</div>
     <div class="fr">
       <div class="ff" style="max-width:420px"><label>Números de despacho</label><textarea id="dp-nuevos" rows="3" style="width:100%;background:var(--bg3);color:var(--tx);border:1px solid var(--bd2);border-radius:var(--rs);padding:6px" placeholder="26258ZFE3012345K&#10;26258ZFE1067890J"></textarea></div>
-      <div class="ff" style="max-width:130px"><label>Modo</label><select id="dp-modo-def"><option value="">—</option><option>AUTO</option><option>SALI</option></select></div>
       <button class="btn btnp" onclick="dpAgregar()">➕ Agregar</button>
     </div>
     <div id="dp-msg" style="font-size:12px;margin-top:6px"></div>
@@ -669,10 +668,10 @@ html[data-theme="dark"]{
     <div class="fr" style="align-items:flex-end">
       <div class="ct" style="margin:0">Despachos recibidos</div>
       <div class="ff" style="max-width:200px"><label>Buscar</label><input id="dp-buscar" oninput="dpRender()" placeholder="número o guía"/></div>
-      <div class="ff" style="max-width:170px"><label>Mostrar</label><select id="dp-filtro" onchange="dpRender()"><option value="">Todos</option><option value="singuia">Sin guía LAKAUT</option><option value="conguia">Con guía</option></select></div>
+      <div class="ff" style="max-width:170px"><label>Mostrar</label><select id="dp-filtro" onchange="dpRender()"><option value="">Todos</option><option value="pend">Pendientes de recibir</option><option value="singuia">Recibidos sin guía</option><option value="conguia">Con guía hecha</option></select></div>
     </div>
     <div id="dp-resumen" class="t2" style="font-size:12px;margin:6px 0"></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>Despacho</th><th>Modo</th><th>Guía LAKAUT</th><th>Estado</th><th>Ingresó</th><th></th></tr></thead><tbody id="dp-body"></tbody></table></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Despacho</th><th>Modo</th><th>Estado / Recepción</th><th>Guía LAKAUT</th><th>Cargado</th><th></th></tr></thead><tbody id="dp-body"></tbody></table></div>
   </div>
 </div>
 
@@ -8804,7 +8803,7 @@ async function dpAgregar(){
   const ya=new Set(dpLista.map(d=>d.id));
   const nuevos=nums.filter(n=>!ya.has(n)), repetidos=nums.length-nuevos.length;
   if(!nuevos.length){ dpMsg('Esos despachos ya estaban cargados.'); return; }
-  const modo=document.getElementById('dp-modo-def').value||null;
+  const modo=null;
   const quien=(typeof getUserLabel==='function'&&getUserLabel())||'';
   const rows=nuevos.map(n=>({id:n,despacho:n,modo,guia_lakaut:null,creado_por:quien}));
   try{
@@ -8823,6 +8822,16 @@ async function dpGuardar(id,campo,valor){
     Object.assign(d,upd); dpRender();
   }catch(e){ dpMsg(dpErr(e)); }
 }
+async function dpRecibido(id,si){
+  const d=dpLista.find(x=>x.id===id); if(!d) return;
+  if(!si && d.guia_lakaut && !confirm('Este despacho ya tiene guía cargada. ¿Deshacer igual la recepción? (se borra la guía)')) return;
+  const quien=(typeof getUserLabel==='function'&&getUserLabel())||null;
+  const upd = si ? {recibido_at:new Date().toISOString(), recibido_por:quien} : {recibido_at:null, recibido_por:null, guia_lakaut:null, guia_at:null};
+  try{
+    await sbFetch('despachos_pico?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify(upd)});
+    Object.assign(d,upd); dpRender();
+  }catch(e){ dpMsg(dpErr(e)+(/recibido/i.test(e.message)?' — falta correr despachos_pico_recepcion.sql':'')); }
+}
 async function dpBorrar(id){
   if(!confirm('¿Sacar el despacho '+id+' de la lista?')) return;
   try{ await sbFetch('despachos_pico?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}}); dpLista=dpLista.filter(x=>x.id!==id); dpRender(); }
@@ -8831,9 +8840,9 @@ async function dpBorrar(id){
 function dpRender(){
   const body=document.getElementById('dp-body'); if(!body) return;
   const q=dpNorm(document.getElementById('dp-buscar').value), f=document.getElementById('dp-filtro').value;
-  const lista=dpLista.filter(d=>(!q||dpNorm(d.despacho).includes(q)||dpNorm(d.guia_lakaut).includes(q)) && (!f||(f==='singuia'?!d.guia_lakaut:!!d.guia_lakaut)));
-  const sinG=dpLista.filter(d=>!d.guia_lakaut).length;
-  document.getElementById('dp-resumen').innerHTML='<b>'+dpLista.length+'</b> despachos · <span style="color:var(--gr)"><b>'+(dpLista.length-sinG)+'</b> con guía</span> · <span style="color:var(--yw)"><b>'+sinG+'</b> sin guía LAKAUT</span>';
+  const lista=dpLista.filter(d=>(!q||dpNorm(d.despacho).includes(q)||dpNorm(d.guia_lakaut).includes(q)) && (!f||(f==='pend'?!d.recibido_at:f==='singuia'?(d.recibido_at&&!d.guia_lakaut):!!d.guia_lakaut)));
+  const nPend=dpLista.filter(d=>!d.recibido_at).length, nSinG=dpLista.filter(d=>d.recibido_at&&!d.guia_lakaut).length, nG=dpLista.filter(d=>d.guia_lakaut).length;
+  document.getElementById('dp-resumen').innerHTML='<b>'+dpLista.length+'</b> despachos · <span style="color:var(--rd)"><b>'+nPend+'</b> por recibir</span> · <span style="color:var(--yw)"><b>'+nSinG+'</b> recibidos sin guía</span> · <span style="color:var(--gr)"><b>'+nG+'</b> con guía hecha</span>';
   const inp='style="font-size:12px;padding:4px 6px;background:var(--bg3);border:1px solid var(--bd2);border-radius:var(--rs);color:var(--tx)"';
   body.innerHTML=lista.length?lista.map(d=>{
     const idq=escPror(d.id).replace(/'/g,'');
@@ -8841,8 +8850,12 @@ function dpRender(){
     return `<tr>
       <td class="mono" style="font-size:12px">${escPror(d.despacho)}</td>
       <td><select ${inp} onchange="dpGuardar('${idq}','modo',this.value)"><option value="">—</option>${['AUTO','SALI'].map(m=>`<option ${d.modo===m?'selected':''}>${m}</option>`).join('')}</select></td>
-      <td><input ${inp} style="width:150px" value="${escPror(d.guia_lakaut||'')}" placeholder="N° de guía" onchange="dpGuardar('${idq}','guia_lakaut',this.value)"/></td>
-      <td>${d.guia_lakaut?'<span style="color:var(--gr);font-weight:700">✓ Recibido · guía hecha</span>':'<span style="color:var(--yw)">Recibido · falta guía</span>'}</td>
+      <td>${d.recibido_at
+          ? '<span style="color:var(--gr);font-weight:700">✓ Recibido</span> <span class="t2" style="font-size:11px">'+escPror(new Date(d.recibido_at).toLocaleDateString('es-AR'))+(d.recibido_por?' · '+escPror(d.recibido_por):'')+'</span> <button class="btn" style="padding:2px 6px;font-size:10px" onclick="dpRecibido(\''+idq+'\',false)">deshacer</button>'
+          : '<span style="color:var(--rd)">En Pico · por recibir</span> <button class="btn btnp" style="padding:3px 8px;font-size:11px" onclick="dpRecibido(\''+idq+'\',true)">📥 Marcar recibido</button>'}</td>
+      <td>${d.recibido_at
+          ? '<input '+inp+' style="width:150px" value="'+escPror(d.guia_lakaut||'')+'" placeholder="N° de guía" onchange="dpGuardar(\''+idq+'\',\'guia_lakaut\',this.value)"/>'+(d.guia_lakaut?' <span style="color:var(--gr);font-weight:700">✓ guía hecha</span>':'')
+          : '<span class="t2" style="font-size:11px">primero marcá recibido</span>'}</td>
       <td class="t2" style="font-size:11px">${escPror(fecha)}${d.creado_por?' · '+escPror(d.creado_por):''}</td>
       <td><button class="btn" onclick="dpBorrar('${idq}')">✕</button></td></tr>`;
   }).join(''):'<tr><td colspan="6" class="t2">Sin despachos.</td></tr>';
