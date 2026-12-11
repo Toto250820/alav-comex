@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 09/12 13:30</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 11/12 11:55</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -739,8 +739,9 @@ html[data-theme="dark"]{
     </div>
 
     <div style="margin:14px 0 6px"><label style="font-size:10px;color:var(--tx3);text-transform:uppercase;letter-spacing:.05em;font-family:var(--mn)">Ítems de la orden</label></div>
-    <div id="oc-items-lista"></div>
+    <div id="oc-items-lista" oninput="ocActualizarTotalForm()" onchange="ocActualizarTotalForm()"></div>
     <button class="btn" style="margin-top:6px" onclick="agregarLineaOC()">+ Agregar ítem</button>
+    <div id="oc-total-form" style="margin:10px 0;padding:8px 10px;border:1px solid var(--bd2);border-radius:var(--rs);font-size:13px;min-height:20px"></div>
 
     <div class="fr" style="margin-top:14px"><div class="ff"><label>Nota general (opcional)</label><input id="oc-nota" placeholder="ej: coordinar con Fernando la recepción"/></div></div>
 
@@ -5533,6 +5534,26 @@ let ocNextIdx = 0;
 let ordenesCompra = [];
 let ocComplementariaDePadre = null; // id de la orden padre, cuando se está armando una OC complementaria por excedente
 
+// Total de una orden separado por unidad (kg / m / u / …)
+const OC_UNI_NOMBRE = {kg:'kg', m:'m (metros)', u:'unidades'};
+function ocTotalesPorUnidad(items){
+  const t={};
+  (items||[]).forEach(it=>{ const u=(it.unidad||'u'); const c=parseFloat(it.cantidad)||0; t[u]=(t[u]||0)+c; });
+  return t;
+}
+function ocTotalesLista(items){
+  const t=ocTotalesPorUnidad(items);
+  return Object.keys(t).sort((a,b)=>(['kg','m','u'].indexOf(a)+99)%99-(['kg','m','u'].indexOf(b)+99)%99).map(u=>({u, nombre:OC_UNI_NOMBRE[u]||u, total:Math.round(t[u]*1000)/1000}));
+}
+function ocTotalesTxt(items){
+  return ocTotalesLista(items).map(x=>x.total.toLocaleString('es-AR')+' '+x.nombre).join(' · ') || '—';
+}
+function ocActualizarTotalForm(){
+  const box=document.getElementById('oc-total-form'); if(!box) return;
+  const items=ocItemIndices.map(idx=>({cantidad:document.getElementById('oc-cant-'+idx)?.value, unidad:document.getElementById('oc-unidad-'+idx)?.value}));
+  const l=ocTotalesLista(items.filter(i=>parseFloat(i.cantidad)>0));
+  box.innerHTML = l.length ? '<b>Total del pedido:</b> '+l.map(x=>'<span class="mono" style="font-weight:700">'+x.total.toLocaleString('es-AR')+'</span> '+x.nombre).join(' &nbsp;·&nbsp; ') : '';
+}
 function agregarLineaOC(){
   const idx = ocNextIdx++;
   ocItemIndices.push(idx);
@@ -5559,12 +5580,14 @@ function agregarLineaOC(){
     <button class="btn btnd" onclick="quitarLineaOC(${idx})" style="margin-bottom:1px">✕</button>
   `;
   document.getElementById('oc-items-lista').appendChild(div);
+  ocActualizarTotalForm();
 }
 
 function quitarLineaOC(idx){
   const el = document.getElementById('oc-item-'+idx);
   if(el) el.remove();
   ocItemIndices = ocItemIndices.filter(i=>i!==idx);
+  ocActualizarTotalForm();
 }
 
 async function guardarOrdenCompra(){
@@ -5695,6 +5718,7 @@ function renderOrdenesCompra(){
           </tr>`;
         }).join('')}
       </tbody></table>
+      <div style="padding:6px 12px;font-size:12px"><b>Total pedido:</b> ${ocTotalesLista(items).map(x=>`<span class="mono" style="font-weight:700">${x.total.toLocaleString('es-AR')}</span> ${q(x.nombre)}`).join(' &nbsp;·&nbsp; ')||'—'}</div>
       ${o.nota?`<div class="nbox">${q(o.nota)}</div>`:''}
 
       <div style="display:flex;gap:6px;padding:8px 12px;flex-wrap:wrap">
@@ -5938,6 +5962,7 @@ async function enviarOrdenPorMail(id){
     `Fecha de emisión: ${o.fecha_emision}\n\n`+
     `Ítems:\n`+
     items.map(it=>`- ${it.insumo}: ${it.cantidad} ${it.unidad}${it.nota?' ('+it.nota+')':''}`).join('\n')+
+    `\n\nTOTAL DEL PEDIDO: ${ocTotalesTxt(items)}`+
     (o.nota?`\n\nNota: ${o.nota}`:'')+
     `\n\n— ALAV SRL, Z.F. General Pico`;
   const to = COMPRAS_GUESTS.join(',');
@@ -5965,7 +5990,7 @@ function agregarOrdenACalendar(id){
   const text = encodeURIComponent(`Orden de Compra realizada — ${o.numero} — ${o.proveedor}`);
   const details = encodeURIComponent(
     `Se realizó el pedido a ${o.proveedor} el ${o.fecha_emision}.\n\n`+
-    `Ítems:\n`+items.map(it=>`- ${it.insumo}: ${it.cantidad} ${it.unidad}`).join('\n')
+    `Ítems:\n`+items.map(it=>`- ${it.insumo}: ${it.cantidad} ${it.unidad}`).join('\n')+`\n\nTOTAL DEL PEDIDO: ${ocTotalesTxt(items)}`
   );
   const add = encodeURIComponent(COMPRAS_GUESTS.join(','));
   const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${start}/${end}&details=${details}&add=${add}`;
@@ -6188,7 +6213,8 @@ function construirHtmlOrdenCompra(o){
 
   p+='<table><thead><tr><th>Insumo</th><th>Cantidad</th><th>Nota</th></tr></thead><tbody>'
     + items.map(it=>'<tr><td>'+it.insumo+'</td><td>'+it.cantidad.toLocaleString('es-AR')+' '+it.unidad+'</td><td>'+(it.nota||'')+'</td></tr>').join('')
-    + '</tbody></table>';
+    + '</tbody></table>'
+    + '<div style="margin-top:6px;font-size:12px"><strong>TOTAL DEL PEDIDO:</strong> '+ocTotalesTxt(items)+'</div>';
 
   if(o.nota) p+='<div style="margin-top:10px;font-size:11px"><strong>Nota:</strong> '+o.nota+'</div>';
 
