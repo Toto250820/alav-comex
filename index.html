@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 11:15</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 12:20</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -3236,7 +3236,15 @@ async function loadSabanasDespachoMemoria(){
   }catch(e){ /* si la tabla no existe todavía, no rompemos nada */ }
 }
 
+function sabPackManualHook(){
+  ['sab-linea-bultos','sab-linea-peso-neto'].forEach(id=>{
+    const el=document.getElementById(id); if(!el || el.dataset.hook2) return; el.dataset.hook2='1';
+    el.addEventListener('input',()=>{ el.dataset.man = el.value==='' ? '' : '1'; });   // si lo borrás, vuelve a calcular solo
+  });
+}
+document.addEventListener('DOMContentLoaded', sabPackManualHook);
 function calcularInsumosLineaSabana(){
+  sabPackManualHook();
   const info = document.getElementById('sab-linea-info');
   const cont = document.getElementById('sab-linea-insumos');
   const cantidad = parseFloat(document.getElementById('sab-linea-cantidad').value);
@@ -3245,8 +3253,7 @@ function calcularInsumosLineaSabana(){
   if(!recetaSabanaLineaSel){ info.textContent=''; cont.innerHTML=''; return; }
   if(isNaN(cantidad) || cantidad<=0){ info.textContent='Falta poner la cantidad.'; cont.innerHTML=''; return; }
   { const pk=packingDeReceta(recetaSabanaLineaSel,cantidad), bEl=document.getElementById('sab-linea-bultos'), pEl=document.getElementById('sab-linea-peso-neto');
-    if(pk){ if(pk.bultos!=null && !bEl.dataset.man) bEl.value=pk.bultos; if(!pEl.dataset.man) pEl.value=pk.pn;
-      if(!bEl.dataset.hook){ bEl.dataset.hook='1'; bEl.addEventListener('input',()=>{bEl.dataset.man='1';}); pEl.addEventListener('input',()=>{pEl.dataset.man='1';}); } } }
+    if(pk){ if(pk.bultos!=null && !bEl.dataset.man) bEl.value=pk.bultos; if(!pEl.dataset.man) pEl.value=pk.pn; } }
 
   let mats=[]; try{ mats = JSON.parse(recetaSabanaLineaSel.materiales||'[]'); }catch(e){}
   const factor = cantidad / (recetaSabanaLineaSel.cantidad_base||1);
@@ -3331,8 +3338,8 @@ async function agregarLineaSabanaASalida(){
   document.getElementById('sab-linea-codigo').value='';
   document.getElementById('sab-linea-buscar').value='';
   document.getElementById('sab-linea-cantidad').value='';
-  document.getElementById('sab-linea-bultos').value='';
-  document.getElementById('sab-linea-peso-neto').value='';
+  document.getElementById('sab-linea-bultos').value=''; document.getElementById('sab-linea-bultos').dataset.man='';
+  document.getElementById('sab-linea-peso-neto').value=''; document.getElementById('sab-linea-peso-neto').dataset.man='';
   document.getElementById('sab-linea-peso-bruto').value='';
   { const pr=document.getElementById('sab-linea-precio'); if(pr) pr.value=''; }
   document.getElementById('sab-linea-memoria-aviso').style.display='none';
@@ -7086,7 +7093,7 @@ function renderTerminados(){
           <td class="mono">${termN(termReservado(r.id,termActiva),0)}</td><td class="mono"><b>${termN(saldo,0)}</b></td>
           <td><input type="number" min="0" max="${saldo}" step="1" style="width:90px" value="${termQty[r.id]||''}" oninput="termQtyChange('${escPror(r.id)}',this.value,${saldo})"/></td>
           <td><input type="number" min="1" step="1" style="width:70px" value="${(termPack[r.id]||{}).ub||termUbMemoria(r)||''}" oninput="termPackChange('${escPror(r.id)}','ub',this.value)"/></td>
-          <td class="mono" id="tpb-${escPror(r.id)}">—</td>
+          <td><input type="number" min="1" step="1" style="width:70px" id="tpb-${escPror(r.id)}" placeholder="auto" title="Bultos: si lo completás a mano, manda sobre el cálculo (cantidad ÷ unidades por bulto)" value="${(termPack[r.id]||{}).bu||''}" oninput="termPackChange('${escPror(r.id)}','bu',this.value)"/></td>
           <td><input type="number" min="0" step="0.001" style="width:80px" id="tpn-${escPror(r.id)}" value="${(termPack[r.id]||{}).pn??''}" oninput="termPackChange('${escPror(r.id)}','pn',this.value)"/></td>
           <td><input type="number" min="0" step="0.001" style="width:80px" value="${(termPack[r.id]||{}).pb??''}" oninput="termPackChange('${escPror(r.id)}','pb',this.value)"/></td></tr>`;
       }).join('') + '</tbody></table></div>';
@@ -7120,12 +7127,14 @@ function termUbMemoria(r){ try{ return localStorage.getItem(termUbKey(r))||''; }
 function termPackLinea(r, cant, pk){
   pk = pk || {};
   const ub = parseFloat(pk.ub) || parseFloat(termUbMemoria(r)) || 0;
-  const bultos = ub>0 && cant>0 ? Math.ceil(cant/ub) : null;
+  const bultosAuto = ub>0 && cant>0 ? Math.ceil(cant/ub) : null;
+  const bu = (pk.bu!=null && pk.bu!=='' && parseFloat(pk.bu)>0) ? Math.round(parseFloat(pk.bu)) : null;   // bultos cargados a mano
+  const bultos = bu!=null ? bu : bultosAuto;
   const kgTot = Number(r.kgs_neto)||0, cantTot = Number(r.cantidad)||0;
   const pnAuto = kgTot>0 && cantTot>0 ? +(kgTot*cant/cantTot).toFixed(3) : null;
   const pnMan = (pk.pn!=null && pk.pn!=='' && !isNaN(parseFloat(pk.pn))) ? parseFloat(pk.pn) : null;
   const pbMan = (pk.pb!=null && pk.pb!=='' && !isNaN(parseFloat(pk.pb))) ? parseFloat(pk.pb) : null;
-  return {ub: ub>0?ub:null, bultos, pn: pnMan!=null?pnMan:pnAuto, pnAuto, pb: pbMan};
+  return {ub: ub>0?ub:(bu&&cant>0?+(cant/bu).toFixed(2):null), bultos, bultosAuto, bultosManual: bu!=null, pn: pnMan!=null?pnMan:pnAuto, pnAuto, pb: pbMan};
 }
 function termPackChange(id, campo, v){
   termPack[id] = termPack[id] || {};
@@ -7138,14 +7147,14 @@ function termPackRefrescarFila(id){
   const r = termBase.find(x=>x.id===id); if(!r) return;
   const cant = termQty[id]||0;
   const c = termPackLinea(r, cant, termPack[id]);
-  const b = document.getElementById('tpb-'+id); if(b) b.textContent = c.bultos!=null ? termN(c.bultos,0) : '—';
+  const b = document.getElementById('tpb-'+id); if(b) b.placeholder = c.bultosAuto!=null ? String(c.bultosAuto) : 'auto';
   const pn = document.getElementById('tpn-'+id); if(pn) pn.placeholder = c.pnAuto!=null ? termN(c.pnAuto,3) : 'kg';
 }
 function termPackFilas(items){
   // items: [{tid, producto, ncm, cant, ub, pn, pb, despacho, item, subitem}] -> filas calculadas
   return (items||[]).map(it=>{
     const r = termBase.find(x=>x.id===it.tid) || {kgs_neto:0, cantidad:0, ncm:it.ncm, producto:it.producto};
-    const c = termPackLinea(r, Number(it.cant)||0, {ub:it.ub, pn:it.pn, pb:it.pb});
+    const c = termPackLinea(r, Number(it.cant)||0, {ub:it.ub, bu:it.bu, pn:it.pn, pb:it.pb});
     return {...it, bultos:c.bultos, ubFinal:c.ub, pnFinal:c.pn, pbFinal:c.pb};
   });
 }
@@ -7176,6 +7185,7 @@ function termItemsSeleccionados(){
     out.push({tid:r.id, despacho:r.despacho, item:r.item, subitem:r.subitem, producto:r.producto, ncm:r.ncm,
       cant:termQty[id], precioUnit:(Number(r.fob)||0)/(Number(r.cantidad)||1),
       ub: (parseFloat((termPack[id]||{}).ub)||parseFloat(termUbMemoria(r))||null),
+      bu: (parseFloat((termPack[id]||{}).bu)>0 ? Math.round(parseFloat(termPack[id].bu)) : null),
       pn: ((termPack[id]||{}).pn!==undefined && (termPack[id]||{}).pn!=='') ? parseFloat(termPack[id].pn) : null,
       pb: ((termPack[id]||{}).pb!==undefined && (termPack[id]||{}).pb!=='') ? parseFloat(termPack[id].pb) : null,
       fob_desp:Number(r.fob_desp)||0, flete_desp:Number(r.flete_desp)||0, seguro_desp:Number(r.seguro_desp)||0});
@@ -7235,7 +7245,7 @@ function termAbrir(id){
   const s = termSalidas.find(x=>x.id===id); if(!s||s.estado!=='borrador') return;
   termActiva=id; termQty={};
   termPack={};
-  (s.items||[]).forEach(it=>{ termQty[it.tid]=Number(it.cant); termPack[it.tid]={ub:it.ub||'', pn:it.pn!=null?it.pn:'', pb:it.pb!=null?it.pb:''}; });
+  (s.items||[]).forEach(it=>{ termQty[it.tid]=Number(it.cant); termPack[it.tid]={ub:it.ub||'', bu:it.bu||'', pn:it.pn!=null?it.pn:'', pb:it.pb!=null?it.pb:''}; });
   document.getElementById('term-fecha').value = s.fecha||'';
   renderTerminados();
   window.scrollTo({top:0,behavior:'smooth'});
