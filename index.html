@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 10:45</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 11:15</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -855,9 +855,12 @@ html[data-theme="dark"]{
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn" onclick="termGuardar(false)">💾 Guardar borrador</button>
         <button class="btn btnp" onclick="termGuardar(true)">✅ Guardar y confirmar (descuenta saldo)</button>
+        <input type="file" id="term-pdf-act" accept=".pdf" style="display:none" onchange="termPdfZFE1(this.files[0],termActiva);this.value=''"/>
+        <button class="btn btnp" onclick="document.getElementById('term-pdf-act').click()">📄 Subir PDF oficializado</button>
         <button class="btn btnd" onclick="termEliminarActiva()">🗑 Eliminar borrador</button>
       </div>
       <div id="term-guardar-msg" style="display:none;margin-top:8px;font-size:12px"></div>
+      <div id="term-pdf-status" style="display:none;margin-top:8px;font-size:12px"></div>
     </div>
   </div>
 
@@ -7302,6 +7305,57 @@ async function termEliminar(sid){
   try{ await sbFetch('zfe1_salidas?id=eq.'+encodeURIComponent(sid),{method:'DELETE'}); await loadTerminados(); }catch(e){ alert('⚠ '+e.message); }
 }
 
+
+// ── Subir el PDF oficializado DENTRO de una salida ZFE1: toma número, fecha y tasas, verifica que los ítems coincidan con ESA salida y la confirma ──
+async function termPdfZFE1(file, sid){
+  if(!file || !sid) return;
+  const act = termActiva===sid;
+  const st = document.getElementById(act?'term-pdf-status':'tz-pdfmsg-'+sid) || document.getElementById('term-pdf-status');
+  const say=(t,c)=>{ if(!st){ alert(t.replace(/<[^>]+>/g,' ')); return; } st.style.display='block'; st.style.color=c||'var(--tx2)'; st.innerHTML=t; };
+  const numAR = x=>parseFloat(String(x).replace(/\./g,'').replace(',','.'))||0;
+  try{
+    const sal = termSalidas.find(x=>x.id===sid); if(!sal) throw new Error('No se encontró la salida.');
+    say('Leyendo el PDF…');
+    const buf = await file.arrayBuffer();
+    const doc = await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+    const clean=[];
+    for(let i=1;i<=doc.numPages;i++){ const pg=await doc.getPage(i); const c=await pg.getTextContent(); clean.push(c.items.map(it=>it.str).join(' ').replace(/\|/g,' ').replace(/\s+/g,' ')); }
+    const h = clean[0].match(/Fojas\s+\d+\s+\d+\s+de\s+\d+\s+(\d{2})\s+(\d{3})\s+(ZFE1)\s+(\d{6})\s+([A-Z])\s+(\d{2}\/\d{2}\/\d{4})/);
+    if(!h) throw new Error('Este PDF no es un ZFE1. Para otros despachos usá "Carga PDF".');
+    const numero = h[1]+h[2]+h[3]+h[4]+h[5];
+    const [dd,mm,yy] = h[6].split('/'); const fechaISO = yy+'-'+mm+'-'+dd;
+    const cons = {};
+    const rowRe = /(\d{2}\d{3}[A-Z0-9]{4}\d{6}[A-Z])\s+([\d.]+[A-Z])\s+(\d{4})\s+(\d{4})\s+([\d.]+,\d+)\s+(\d+)/g;
+    clean.forEach(text=>{ let m; while((m=rowRe.exec(text))){ const k=m[1]+'_'+parseInt(m[3])+'_'+parseInt(m[4]); cons[k]=(cons[k]||0)+numAR(m[5]); } });
+    if(!Object.keys(cons).length) throw new Error('No se encontraron ítems cancelados en el PDF. ¿Están todas las páginas?');
+    const tasas={}; let sim=null;
+    clean.forEach(text=>{
+      const re=/Posici[oó]n SIM \/ C[oó]digo AFIP\s+([\d.]+)[A-Z]?[\s\S]{0,6000}?([\d.]+,\d+)\s+P\s+([\d.]+,\d+)\s+\(\s*010\s*\)\s*DERECHOS IMPORTACION/g; let m;
+      while((m=re.exec(text))) tasas[m[1].split('.').slice(0,3).join('.')]=numAR(m[2]);
+      const sm=text.match(/\(\s*500\s*\)\s*ARANCEL SIM IMPO\s+P\s+([\d.]+,\d+)/); if(sm) sim=numAR(sm[1]);
+    });
+    // ítems de la salida: si es el borrador que se está armando, los que están en pantalla
+    const itemsSal = act ? termItemsSeleccionados() : (sal.items||[]);
+    const ks=new Set([...Object.keys(cons),...itemsSal.map(i=>i.tid)]); const d=[];
+    ks.forEach(k=>{ const a=cons[k]||0, b=((itemsSal.find(i=>i.tid===k))||{}).cant||0; if(Math.abs(a-b)>0.01) d.push(k+': PDF '+a+' / esta salida '+b); });
+    if(d.length) throw new Error('Los ítems del PDF no coinciden con esta salida (no se tocó nada):<br>'+d.slice(0,6).map(escPror).join('<br>')+(d.length>6?'<br>…':''));
+    const otro = termSalidas.find(x=>x.id!==sid && x.numero && String(x.numero).replace(/\s/g,'').toUpperCase()===numero);
+    if(otro) throw new Error('El número '+numero+' ya está en otro ZFE1 de la lista.');
+    const eraBorrador = sal.estado==='borrador';
+    const upd = {numero, fecha:fechaISO, tasas:{...(sal.tasas||{}),...tasas}};
+    if(sim!=null) upd.sim=sim;
+    if(act){ const p=termLeerParams(); upd.items=itemsSal; upd.iva=p.iva; upd.tasas={...p.tasas,...tasas}; if(sim==null) upd.sim=p.sim; if(p.ivaAdic>0 || termSalidas.some(x=>'iva_adic' in x)) upd.iva_adic=p.ivaAdic; }
+    say('Guardando…');
+    await sbFetch('zfe1_salidas?id=eq.'+encodeURIComponent(sid),{method:'PATCH',body:JSON.stringify(upd)});
+    Object.assign(sal, upd);
+    if(eraBorrador){ if(act){ termActiva=null; termQty={}; termPack={}; } await termConfirmar(sid,true); }
+    await loadTerminados();
+    const st2 = document.getElementById('tz-pdfmsg-'+sid);
+    const okTxt = '✓ ZFE1 <b>'+escPror(numero)+'</b> ('+h[6]+') '+(eraBorrador?'oficializado y confirmado: se descontó el stock de Insumos terminados.':'ya estaba confirmado: se completaron número, fecha y tasas (no se descontó de nuevo).');
+    if(st2){ st2.style.display='block'; st2.style.color='var(--gr)'; st2.innerHTML=okTxt; } else say(okTxt,'var(--gr)');
+  }catch(e){ say('⚠ '+(e.message||e),'var(--rd)'); }
+}
+
 async function termGuardarParams(sid){
   const s = termSalidas.find(x=>x.id===sid); if(!s) return;
   if(s.estado==='confirmado'){ alert('Un ZFE1 confirmado no se puede modificar.'); return; }
@@ -7330,6 +7384,7 @@ function renderTermHistorial(){
         <div><b>ZFE1 ${s.numero?escPror(s.numero):'(sin número)'}</b>${s.tipo?' · '+escPror(s.tipo):''}${s.descripcion?' — '+escPror(s.descripcion):''} · ${escPror(s.fecha||'')} ·
         <span style="color:${conf?'var(--gn,green)':'var(--am,#b8860b)'};font-weight:700">${conf?'✓ confirmado':'borrador (reserva saldo)'}</span>${s.origen==='pdf'?' · <span class="t2">desde PDF</span>':''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${(!conf||!s.numero)?`<input type="file" id="tz-pdf-${escPror(s.id)}" accept=".pdf" style="display:none" onchange="termPdfZFE1(this.files[0],'${escPror(s.id)}');this.value=''"/><button class="btn btnp" onclick="document.getElementById('tz-pdf-${escPror(s.id)}').click()">📄 Subir PDF oficializado</button>`:''}
           ${conf?'':`<button class="btn btnp" onclick="termAbrir('${escPror(s.id)}')">✏ Continuar</button><button class="btn btng" onclick="termConfirmar('${escPror(s.id)}')">✅ Confirmar</button>`}
           <button class="btn" onclick="termImprimirCancelar('${escPror(s.id)}')">🖨 ZFI5 a cancelar</button>
           <button class="btn" onclick="termImprimirLiq('${escPror(s.id)}')">🖨 Liquidación</button>
@@ -7337,6 +7392,7 @@ function renderTermHistorial(){
           ${conf?'<span class="t2" style="font-size:11px;align-self:center">🔒 confirmado: no se puede modificar</span>':`<button class="btn" onclick="termEliminar('${escPror(s.id)}')">🗑</button>`}
         </div>
       </div>
+      <div id="tz-pdfmsg-${escPror(s.id)}" style="display:none;margin:6px 0;font-size:12px"></div>
       <div class="fr" style="margin:8px 0">
         <div class="ff" style="max-width:190px"><label>Nº ZFE1</label><input data-f="numero" value="${escPror(s.numero||'')}" placeholder="26258ZFE1…"${ro}/></div>
         ${tasasIn}
