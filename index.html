@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 11/12 11:55</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 10:20</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -848,6 +848,7 @@ html[data-theme="dark"]{
         <div class="ff" style="max-width:170px"><label>Fecha</label><input id="term-fecha" type="date"/></div>
         <div id="term-tasas" style="display:flex;gap:10px;flex-wrap:wrap"></div>
         <div class="ff" style="max-width:100px"><label>IVA %</label><input id="term-iva" type="number" step="0.01" value="21" oninput="renderTermPreview()"/></div>
+        <div class="ff" style="max-width:150px"><label>IVA adicional %</label><div style="display:flex;gap:4px"><input id="term-iva-adic" type="number" step="0.01" value="0" style="width:70px" oninput="renderTermPreview()"/><button class="btn" type="button" title="Poner 20%" onclick="document.getElementById('term-iva-adic').value=20;renderTermPreview()">20%</button></div></div>
         <div class="ff" style="max-width:130px"><label>Arancel SIM USD</label><input id="term-sim" type="number" step="0.01" value="10" oninput="renderTermPreview()"/></div>
       </div>
       <div id="term-preview" style="margin:10px 0"></div>
@@ -6952,7 +6953,7 @@ async function loadTerminados(){
   renderTerminados();
 }
 // Liquidación de un conjunto de ítems {cant, precioUnit, fob_desp, flete_desp, seguro_desp, ncm}
-function termCalcLiq(items, tasas, iva, sim){
+function termCalcLiq(items, tasas, iva, sim, ivaAdic){
   const filas = items.map(it=>{
     const fobProp = (Number(it.cant)||0) * (Number(it.precioUnit)||0);
     const fd = Number(it.fob_desp)||0;
@@ -6971,8 +6972,9 @@ function termCalcLiq(items, tasas, iva, sim){
   const sum = k=>filas.reduce((a,f)=>a+f[k],0);
   const cifT = Math.round(sum('cif')*100)/100;
   const ivaMonto = Math.round((cifT+derechos)*(Number(iva)||0))/100;
+  const ivaAdicMonto = Math.round((cifT+derechos)*(Number(ivaAdic)||0))/100;   // IVA adicional: misma base que el IVA (CIF + derechos)
   const simU = Number(sim)||0;
-  return {filas, porNcm, fob:sum('fobProp'), flete:sum('flete'), seguro:sum('seguro'), cif:cifT, derechos, iva:ivaMonto, sim:simU, total: derechos+ivaMonto+simU};
+  return {filas, porNcm, fob:sum('fobProp'), flete:sum('flete'), seguro:sum('seguro'), cif:cifT, derechos, iva:ivaMonto, ivaAdic:ivaAdicMonto, ivaAdicPct:Number(ivaAdic)||0, sim:simU, total: derechos+ivaMonto+ivaAdicMonto+simU};
 }
 function termItemsDeSalida(s){
   return (s.items||[]).map(it=>({...it}));
@@ -7096,6 +7098,7 @@ function renderTerminados(){
     Object.keys(termQty).forEach(id=>termPackRefrescarFila(id));
     if(!document.getElementById('term-fecha').value) document.getElementById('term-fecha').value = act.fecha || new Date().toISOString().slice(0,10);
     document.getElementById('term-iva').value = act.iva!=null?act.iva:21;
+    document.getElementById('term-iva-adic').value = act.iva_adic!=null?act.iva_adic:0;
     document.getElementById('term-sim').value = act.sim!=null?act.sim:10;
     document.getElementById('term-tasas').dataset.ncms='';
     renderTermPreview(act.tasas);
@@ -7186,7 +7189,7 @@ function termItemsSeleccionados(){
 function termLeerParams(){
   const tasas={};
   document.querySelectorAll('#term-tasas input[data-ncm]').forEach(i=>{ tasas[i.dataset.ncm]=parseFloat(i.value)||0; });
-  return {tasas, iva:parseFloat(document.getElementById('term-iva').value)||0, sim:parseFloat(document.getElementById('term-sim').value)||0};
+  return {tasas, iva:parseFloat(document.getElementById('term-iva').value)||0, ivaAdic:parseFloat(document.getElementById('term-iva-adic').value)||0, sim:parseFloat(document.getElementById('term-sim').value)||0};
 }
 function termLiqHTML(liq){
   return `<div style="overflow-x:auto"><table><thead><tr><th>Ítem</th><th>Cant.</th><th>FOB</th><th>Flete</th><th>Seguro</th><th>CIF</th></tr></thead><tbody>`
@@ -7194,7 +7197,7 @@ function termLiqHTML(liq){
   + `<tr style="font-weight:700"><td>Total</td><td></td><td class="mono">${termN(liq.fob)}</td><td class="mono">${termN(liq.flete)}</td><td class="mono">${termN(liq.seguro)}</td><td class="mono">${termN(liq.cif)}</td></tr></tbody></table></div>`
   + `<div style="margin-top:8px;font-size:13px;line-height:1.7">`
   + Object.keys(liq.porNcm).map(k=>`Derecho de importación ${termN(liq.porNcm[k].tasa)}% s/ CIF ${termN(liq.porNcm[k].cif)} (NCM ${escPror(k)}): <b>USD ${termN(liq.porNcm[k].derecho)}</b><br>`).join('')
-  + `IVA: <b>USD ${termN(liq.iva)}</b> · Arancel SIM: <b>USD ${termN(liq.sim)}</b><br><span style="font-size:15px;font-weight:700">Total a pagar: USD ${termN(liq.total)}</span></div>`;
+  + `IVA: <b>USD ${termN(liq.iva)}</b>${liq.ivaAdicPct>0?` · IVA adicional ${termN(liq.ivaAdicPct)}%: <b>USD ${termN(liq.ivaAdic)}</b>`:''} · Arancel SIM: <b>USD ${termN(liq.sim)}</b><br><span style="font-size:15px;font-weight:700">Total a pagar: USD ${termN(liq.total)}</span></div>`;
 }
 function renderTermPreview(tasasIniciales){
   const sel = termItemsSeleccionados();
@@ -7211,7 +7214,7 @@ function renderTermPreview(tasasIniciales){
     }).join('');
   }
   const p = termLeerParams();
-  cont.innerHTML = termLiqHTML(termCalcLiq(sel, p.tasas, p.iva, p.sim)) + termPackHTML(sel);
+  cont.innerHTML = termLiqHTML(termCalcLiq(sel, p.tasas, p.iva, p.sim, p.ivaAdic)) + termPackHTML(sel);
 }
 async function termCrear(){
   const nro = (document.getElementById('term-nro').value||'').trim();
@@ -7250,6 +7253,7 @@ async function termGuardar(confirmar){
   if(!sel.length){ msg.style.color='var(--rd)'; msg.textContent='Elegí al menos un ítem con cantidad.'; return; }
   const p = termLeerParams();
   const upd = {items:sel, tasas:p.tasas, iva:p.iva, sim:p.sim, fecha:document.getElementById('term-fecha').value};
+  if(p.ivaAdic>0 || termSalidas.some(x=>'iva_adic' in x)) upd.iva_adic = p.ivaAdic;   // la columna se crea con termIvaAdic_setup.sql
   try{
     msg.textContent='Guardando…';
     await sbFetch('zfe1_salidas?id=eq.'+encodeURIComponent(act.id),{method:'PATCH',body:JSON.stringify(upd)});
@@ -7359,13 +7363,14 @@ async function termGuardarParams(sid){
   const tasas={}; document.querySelectorAll('#tz-'+sid+' input[data-ncm]').forEach(i=>tasas[i.dataset.ncm]=parseFloat(i.value)||0);
   const iva = parseFloat(document.querySelector('#tz-'+sid+' input[data-f="iva"]').value)||0;
   const sim = parseFloat(document.querySelector('#tz-'+sid+' input[data-f="sim"]').value)||0;
+  const ivaAdic = parseFloat((document.querySelector('#tz-'+sid+' input[data-f="iva_adic"]')||{}).value)||0;
   const numero = (document.querySelector('#tz-'+sid+' input[data-f="numero"]').value||'').trim()||null;
-  try{ await sbFetch('zfe1_salidas?id=eq.'+encodeURIComponent(sid),{method:'PATCH',body:JSON.stringify({tasas,iva,sim,numero})}); await loadTerminados(); }catch(e){ alert('⚠ '+e.message); }
+  try{ await sbFetch('zfe1_salidas?id=eq.'+encodeURIComponent(sid),{method:'PATCH',body:JSON.stringify({tasas,iva,sim,numero,...((ivaAdic>0||'iva_adic' in s)?{iva_adic:ivaAdic}:{})})}); await loadTerminados(); }catch(e){ alert('⚠ '+e.message); }
 }
 function termLiqDeSalida(s){
   const tasas = {...(s.tasas||{})};
   (s.items||[]).forEach(it=>{ const k=termNcm8(it.ncm); if(tasas[k]==null) tasas[k]=termTasaDefault(k); });
-  return termCalcLiq(termItemsDeSalida(s), tasas, s.iva, s.sim);
+  return termCalcLiq(termItemsDeSalida(s), tasas, s.iva, s.sim, s.iva_adic);
 }
 function renderTermHistorial(){
   const cont = document.getElementById('term-historial');
@@ -7392,6 +7397,7 @@ function renderTermHistorial(){
         <div class="ff" style="max-width:190px"><label>Nº ZFE1</label><input data-f="numero" value="${escPror(s.numero||'')}" placeholder="26258ZFE1…"${ro}/></div>
         ${tasasIn}
         <div class="ff" style="max-width:110px"><label>IVA %</label><input type="number" step="0.01" data-f="iva" value="${Number(s.iva)}"${ro}/></div>
+        <div class="ff" style="max-width:130px"><label>IVA adicional %</label><input type="number" step="0.01" data-f="iva_adic" value="${Number(s.iva_adic)||0}"${ro}/></div>
         <div class="ff" style="max-width:130px"><label>Arancel SIM USD</label><input type="number" step="0.01" data-f="sim" value="${Number(s.sim)}"${ro}/></div>
         ${conf?'':`<div class="ff" style="max-width:120px;justify-content:flex-end"><button class="btn" onclick="termGuardarParams('${escPror(s.id)}')">Guardar cambios</button></div>`}
       </div>
@@ -7424,7 +7430,7 @@ function termImprimirLiq(sid){
   const d = Object.keys(liq.porNcm).map(k=>`<tr><td>Derecho de importación ${termN(liq.porNcm[k].tasa)}% (NCM ${escPror(k)}) s/ CIF ${termN(liq.porNcm[k].cif)}</td><td class="r">${termN(liq.porNcm[k].derecho)}</td></tr>`).join('');
   termAbrirImpresion('Liquidación ZFE1', `<h2>Liquidación ZFE1 ${s.numero?escPror(s.numero):''}</h2><div>Fecha: ${escPror(s.fecha||'')}</div>
   <table><thead><tr><th>Ítem</th><th class="r">Cant.</th><th class="r">FOB</th><th class="r">Flete</th><th class="r">Seguro</th><th class="r">CIF</th></tr></thead><tbody>${f}<tr><th>Total</th><th></th><th class="r">${termN(liq.fob)}</th><th class="r">${termN(liq.flete)}</th><th class="r">${termN(liq.seguro)}</th><th class="r">${termN(liq.cif)}</th></tr></tbody></table>
-  <table><tbody>${d}<tr><td>IVA ${termN(s.iva)}% s/ (CIF + derechos)</td><td class="r">${termN(liq.iva)}</td></tr><tr><td>Arancel SIM</td><td class="r">${termN(liq.sim)}</td></tr><tr><th>TOTAL A PAGAR (USD)</th><th class="r">${termN(liq.total)}</th></tr></tbody></table>`);
+  <table><tbody>${d}<tr><td>IVA ${termN(s.iva)}% s/ (CIF + derechos)</td><td class="r">${termN(liq.iva)}</td></tr>${liq.ivaAdicPct>0?`<tr><td>IVA adicional ${termN(liq.ivaAdicPct)}% s/ (CIF + derechos)</td><td class="r">${termN(liq.ivaAdic)}</td></tr>`:''}<tr><td>Arancel SIM</td><td class="r">${termN(liq.sim)}</td></tr><tr><th>TOTAL A PAGAR (USD)</th><th class="r">${termN(liq.total)}</th></tr></tbody></table>`);
 }
 
 // ═══════════════════════════════════════════
