@@ -254,7 +254,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 12:20</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 12:45</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -3636,10 +3636,15 @@ function pkPedirM3(sal, filas){
   m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
   m.innerHTML = `<div class="card" style="max-width:560px;width:100%">
     <div class="ct">📦 Packing List — m³ por bulto</div>
-    <div class="t2" style="font-size:12px;margin-bottom:8px">Poné los m³ que ocupa <b>1 solo bulto</b> de cada artículo. Se multiplica por los bultos y el total se divide por ${M3_CAMION} para sacar los camiones. Se recuerda para la próxima.</div>
-    <table><thead><tr><th>Artículo</th><th>Bultos</th><th>m³ por bulto</th><th>m³ total</th></tr></thead><tbody>`
-    + filas.map((r,i)=>`<tr><td>${escPror(r.n)}${r.med&&r.med!=='—'?' '+escPror(r.med):''}</td><td class="mono">${parseFloat(r.bultos)||0}</td>
-      <td><input type="number" min="0" step="0.001" style="width:90px" id="pkm3-${i}" value="${escPror(pkM3Get(r.m3key))}" oninput="pkM3Calc()"/></td><td class="mono" id="pkm3t-${i}">—</td></tr>`).join('')
+    <div class="t2" style="font-size:12px;margin-bottom:8px">En las sábanas podés corregir <b>bultos y pesos</b> acá mismo: se guardan en la salida. Poné los m³ que ocupa <b>1 solo bulto</b> de cada artículo. Se multiplica por los bultos y el total se divide por ${M3_CAMION} para sacar los camiones. Se recuerda para la próxima.</div>
+    <table><thead><tr><th>Artículo</th><th>Bultos</th><th>Neto kg</th><th>Bruto kg</th><th>m³ por bulto</th><th>m³ total</th></tr></thead><tbody>`
+    + filas.map((r,i)=>{ const ed = r.sabIdx!=null;
+      return `<tr><td>${escPror(r.n)}${r.med&&r.med!=='—'?' '+escPror(r.med):''}</td>`
+      + (ed ? `<td><input type="number" step="1" min="0" style="width:70px" id="pkb-${i}" value="${parseFloat(r.bultos)||0}" oninput="pkM3Calc()"/></td>
+        <td><input type="number" step="0.01" min="0" style="width:80px" id="pkn-${i}" value="${r.kgNeto||0}"/></td>
+        <td><input type="number" step="0.01" min="0" style="width:80px" id="pkg-${i}" value="${r.kgBruto||0}"/></td>`
+        : `<td class="mono">${parseFloat(r.bultos)||0}</td><td class="mono">${r.kgNeto!=null?r.kgNeto:''}</td><td class="mono">${r.kgBruto!=null?r.kgBruto:''}</td>`) + `
+      <td><input type="number" min="0" step="0.001" style="width:90px" id="pkm3-${i}" value="${escPror(pkM3Get(r.m3key))}" oninput="pkM3Calc()"/></td><td class="mono" id="pkm3t-${i}">—</td></tr>`; }).join('')
     + `</tbody></table>
     <div id="pk-m3-tot" style="margin:10px 0;font-size:13px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -3654,13 +3659,31 @@ function pkM3Calc(){
   let tot=0;
   (window._pkFilas||[]).forEach((r,i)=>{
     const v=parseFloat(document.getElementById('pkm3-'+i).value)||0;
-    const t=(parseFloat(r.bultos)||0)*v; tot+=t;
+    const bi=document.getElementById('pkb-'+i); const bu = bi ? (parseFloat(bi.value)||0) : (parseFloat(r.bultos)||0);
+    const t=bu*v; tot+=t;
     document.getElementById('pkm3t-'+i).textContent = v>0 ? t.toLocaleString('es-AR',{maximumFractionDigits:3}) : '—';
   });
   const c=tot/M3_CAMION;
   document.getElementById('pk-m3-tot').innerHTML = tot>0 ? `Total: <b>${tot.toLocaleString('es-AR',{maximumFractionDigits:3})} m³</b> · 🚚 <b>${c.toLocaleString('es-AR',{maximumFractionDigits:2})}</b> camión(es) → <b>${Math.ceil(c-1e-9)}</b> completos` : '';
 }
-function pkM3Imprimir(conM3){
+async function pkAplicarEdicion(){
+  const sal=window._pkSal; if(!sal) return;
+  let cambio=false;
+  (window._pkFilas||[]).forEach((r,i)=>{
+    if(r.sabIdx==null) return;
+    const l=(sal.sabanas||[])[r.sabIdx]; if(!l) return;
+    const b=parseFloat(document.getElementById('pkb-'+i).value), n=parseFloat(document.getElementById('pkn-'+i).value), g=parseFloat(document.getElementById('pkg-'+i).value);
+    if(!isNaN(b) && b!==(parseFloat(l.bultos)||0)){ l.bultos=b; cambio=true; }
+    if(!isNaN(n) && n!==(parseFloat(l.peso_neto_kg)||0)){ l.peso_neto_kg=n; cambio=true; }
+    if(!isNaN(g) && g!==(parseFloat(r.kgBruto)||0)){ l.peso_bruto_kg=g; cambio=true; }
+  });
+  if(cambio && sal!==salidaActiva && sal.nro){
+    try{ await sbFetch('salidas?nro=eq.'+encodeURIComponent(sal.nro),{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({sabanas:sal.sabanas})}); showToast&&showToast('Bultos y pesos guardados en la salida'); }
+    catch(e){ alert('Se imprime con los valores nuevos, pero no pude guardarlos en la base: '+e.message); }
+  }
+}
+async function pkM3Imprimir(conM3){
+  await pkAplicarEdicion();
   const map={};
   if(conM3) (window._pkFilas||[]).forEach((r,i)=>{ const v=parseFloat(document.getElementById('pkm3-'+i).value)||0; map[r.m3key]=v; if(v>0){ try{ localStorage.setItem('ga_m3_'+r.m3key,String(v)); }catch(e){} } });
   const sal=window._pkSal; document.getElementById('pk-m3-modal').remove();
@@ -3760,7 +3783,7 @@ function imprimirPackingList(salOverride, m3Map){
     const pu = parseFloat(l.precio_unit)||0;
     const val = parseFloat(((l.cantidad||0)*pu).toFixed(2));
     totalQty += l.cantidad||0; totalBultos += parseFloat(l.bultos)||0; totalKgNeto += neto; totalFOB += val; extraBruto += bruto;
-    return {m3key:'s|'+(l.codigo||l.receta_codigo), itemNum: rowsUnificadas.length+i+1, n:l.codigo+' — '+l.receta_nombre, med:'—', qty:l.cantidad||0, bultos:parseFloat(l.bultos)||0, kgNeto:neto, kgBruto:bruto, precioUnit:pu, valorTotal:val, rip:l.rip||'—', ctzf:l.ctzf_numero||'—', ncm:sabNCMReceta(l)};
+    return {sabIdx:i, m3key:'s|'+(l.codigo||l.receta_codigo), itemNum: rowsUnificadas.length+i+1, n:l.codigo+' — '+l.receta_nombre, med:'—', qty:l.cantidad||0, bultos:parseFloat(l.bultos)||0, kgNeto:neto, kgBruto:bruto, precioUnit:pu, valorTotal:val, rip:l.rip||'—', ctzf:l.ctzf_numero||'—', ncm:sabNCMReceta(l)};
   });
   const flete = parseFloat((totalFOB*0.02).toFixed(2));
   const seguro = parseFloat((totalFOB*0.006).toFixed(2));
