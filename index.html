@@ -248,13 +248,14 @@ html[data-theme="dark"]{
     <button class="nb ndpico" onclick="cerrarSubmenusNav();showSec('dpico',this)">Despachos Pico <span id="dp-badge" style="display:none;background:var(--rd);color:#fff;border-radius:9px;padding:0 6px;font-size:10px;font-weight:700;margin-left:3px"></span></button>
 
     <button class="nb" onclick="showSec('hist',this)">Historial</button>
+    <button class="nb nptstock" onclick="cerrarSubmenusNav();showSec('pt',this)">Stock Prod. Terminado</button>
 
     <button class="nb nadm" style="display:none"></button>
     <button class="nb ncalc" style="display:none" onclick="showSec('calc',this)"></button>
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 16/12 12:45</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 22/12 12:00</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -545,6 +546,35 @@ html[data-theme="dark"]{
 </div>
 
 <!-- HISTORIAL -->
+<div id="sec-pt" class="sec">
+  <div class="stit">Productos salidos de zona</div>
+  <div class="card">
+    <div class="t2" style="font-size:12px;margin-bottom:8px">Se empieza de cero desde enero 2027 (lo anterior no se mezcla). Se arma solo con los ZFE3 confirmados desde esa fecha: cada artículo que sale de zona se suma acá, vaya al galpón externo o a clientes. Ordenado de lo que más salió a lo que menos.</div>
+    <div class="fr" style="align-items:flex-end">
+      <div class="ff" style="max-width:160px"><label>Período</label><select id="pts-anio" onchange="ptSalidosRender()"></select></div>
+      <button class="btn" onclick="ptSalidosCSV()">⬇ Descargar CSV</button>
+    </div>
+    <div id="pts-resumen" style="margin:8px 0;font-size:13px"></div>
+    <div class="tw"><table><thead><tr><th>#</th><th>Artículo</th><th>Descripción</th><th style="text-align:right">Unidades salidas</th><th style="text-align:right">Cant. de salidas</th><th style="text-align:right">% del total</th></tr></thead><tbody id="pts-tbody"></tbody></table></div>
+  </div>
+  <div class="stit" style="margin-top:18px">Stock real (opcional)</div>
+  <div class="card">
+    <div class="t2" style="font-size:12px;margin-bottom:8px">Stock real por artículo en tres lugares: <b>dentro de zona</b>, <b>galpón externo</b> y <b>envío a clientes</b>. Al confirmar un ZFE3 la app te pregunta adónde fue cada artículo.</div>
+    <div class="fr" style="align-items:flex-end">
+      <div class="ff" style="max-width:240px"><label>Buscar artículo</label><input id="pt-buscar" oninput="ptRender()" placeholder="ej: 3072/1"/></div>
+      <button class="btn" onclick="ptForm('ajuste')">✏️ Cargar / ajustar stock</button>
+      <button class="btn" onclick="ptForm('traslado')">🔁 Trasladar</button>
+      <button class="btn" onclick="ptAbrir()">↻ Actualizar</button>
+    </div>
+    <div id="pt-msg" style="font-size:12px;margin:6px 0"></div>
+    <div class="tw"><table><thead><tr><th>Artículo</th><th>Descripción</th><th style="text-align:right">Dentro de zona</th><th style="text-align:right">Galpón externo</th><th style="text-align:right">Envío clientes</th><th style="text-align:right">Total</th></tr></thead><tbody id="pt-tbody"></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="ct">Últimos movimientos</div>
+    <div class="tw"><table><thead><tr><th>Fecha</th><th>Artículo</th><th>Tipo</th><th>Desde → Hacia</th><th style="text-align:right">Cant.</th><th>Salida / ZFE3</th><th>Usuario</th></tr></thead><tbody id="pt-movs"></tbody></table></div>
+  </div>
+</div>
+
 <div id="sec-hist" class="sec">
   <div class="stit">Consumo por producto</div>
   <div class="card">
@@ -2331,6 +2361,7 @@ function showSec(id,btn){
   if(id==='avisoscompra') abrirAvisosCompra();
   if(id==='fact') factAbrir();
   if(id==='dpico') dpAbrir();
+  if(id==='pt') ptAbrir();
   if(id==='cargapdf') abrirCargaPdf();
   if(id==='et19vinc') initVincularET19();
   if(id==='et19exp') initExplorarET19();
@@ -4212,11 +4243,13 @@ function calcularLiqSabanas(){
         <td>${(c.tasa*100).toFixed(1)}%</td><td>USD ${fmt(c.der,2)}</td><td>USD ${fmt(c.baseIva,2)}</td><td>USD ${fmt(c.iva,2)}</td><td><strong style="color:var(--pu)">USD ${fmt(c.total,2)}</strong></td></tr>`).join('')}
       </tbody></table></div>
       <div style="padding:6px 10px;background:rgba(167,139,250,.08);display:flex;gap:16px;flex-wrap:wrap">
+        <div class="ii"><div class="il">Base IVA</div><div class="iv">USD ${fmt(sumF(cl,'baseIva'),2)}</div></div>
         <div class="ii"><div class="il">Der. Import.</div><div class="iv">USD ${fmt(sumF(cl,'der'),2)}</div></div>
         <div class="ii"><div class="il">IVA 21%</div><div class="iv">USD ${fmt(sumF(cl,'iva'),2)}</div></div>
         <div class="ii"><div class="il" style="color:var(--pu)">Total</div><div class="iv" style="color:var(--pu)">USD ${fmt(sumF(cl,'total'),2)}</div></div></div></div>`;
   });
   html+=`<div style="border-top:2px solid var(--pu);padding-top:10px;display:flex;gap:20px;flex-wrap:wrap">
+    <div class="ii"><div class="il" style="color:var(--pu)">Base IVA total</div><div class="iv" style="color:var(--pu)">USD ${fmt(sumF(calc,'baseIva'),2)}</div></div>
     <div class="ii"><div class="il">Der. Importación total</div><div class="iv">USD ${fmt(sumF(calc,'der'),2)}</div></div>
     <div class="ii"><div class="il">IVA 21% total</div><div class="iv">USD ${fmt(sumF(calc,'iva'),2)}</div></div>
     <div class="ii"><div class="il" style="color:var(--pu)">TOTAL LIQUIDACIÓN</div><div class="iv" style="color:var(--pu);font-size:20px">USD ${fmt(sumF(calc,'total'),2)}</div></div></div>
@@ -4448,6 +4481,7 @@ function renderSalidaHist(){
           <button class="btn" style="padding:4px 10px;font-size:11px;background:var(--ac);border-color:var(--ac);color:#fff" onclick='imprimirSalida(salidaHistorial[${si}])'>🖨 Salida</button>
           <button class="btn" style="padding:4px 10px;font-size:11px;background:var(--gr);border-color:var(--gr);color:#fff" onclick='imprimirPackingList(salidaHistorial[${si}])'>📦 Packing</button>
           <button class="btn btnpu" style="padding:4px 10px;font-size:11px" onclick='generarLiqDesdeSalida(salidaHistorial[${si}])'>Liquidación</button>
+          <button class="btn" style="padding:4px 10px;font-size:11px" onclick='ptOfrecerDestino(salidaHistorial[${si}])'>🏭 Destino stock</button>
           <button class="btn btnd" onclick="eliminarSalida(${si})">✕</button>
         </div>
       </div>
@@ -8849,6 +8883,182 @@ function packingDeReceta(rec, qty){
     bultos: rec.unid_por_bulto>0 ? Math.ceil(qty/rec.unid_por_bulto) : null,
     pn: +(qty*rec.peso_unit_kg).toFixed(3)
   };
+}
+
+
+// ===================== STOCK PRODUCTO TERMINADO (zona / galpón externo / clientes) =====================
+let ptStock=[], ptMovs=[], ptZfe3Pdf=[];
+const PT_UBIC={zona:'Dentro de zona',externo:'Galpón externo',clientes:'Envío clientes'};
+function ptMsg(t,ok){ const m=document.getElementById('pt-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
+function ptErr(e){ return '⚠ '+e.message+(/pt_stock|pt_mov|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "pt_stock_setup.sql" en Supabase.':''); }
+function ptN(v){ return (Number(v)||0).toLocaleString('es-AR',{maximumFractionDigits:2}); }
+async function ptAbrir(){
+  try{
+    ptStock = await sbFetch('pt_stock?select=*&order=clave.asc',{method:'GET',headers:{'Prefer':''}})||[];
+    ptMovs  = await sbFetch('pt_mov?select=*&order=ts.desc&limit=300',{method:'GET',headers:{'Prefer':''}})||[];
+    ptMsg('');
+  }catch(e){ ptMsg(ptErr(e)); }
+  try{ ptZfe3Pdf = await sbFetch('zfe3_productos?select=*&limit=5000',{method:'GET',headers:{'Prefer':''}})||[]; }catch(e){ ptZfe3Pdf=[]; }
+  ptRender();
+}
+const PT_DESDE_ANIO=2027;   // se empieza de cero desde enero 2027: lo anterior no se mezcla
+function ptCuenta(sal){ const y=parseInt(ptAnioSalida(sal),10); return !isNaN(y) && y>=PT_DESDE_ANIO; }
+function ptAnioSalida(sal){
+  const f=String(sal.zfeFecha||''); let m=f.match(/^(\d{4})-/); if(m) return m[1];
+  m=f.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/)||String(sal.ts||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m?m[3]:'s/f';
+}
+function ptSalidosDatos(){
+  const sel=document.getElementById('pts-anio'); const anio=sel?sel.value:'';
+  const m={}; let nSal=0;
+  const nz=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const yaEnApp=new Set(salidaHistorial.map(x=>nz(x.zfeNro)).filter(Boolean));
+  salidaHistorial.forEach(sal=>{ if(!ptCuenta(sal)) return; if(anio && anio!=='todos' && ptAnioSalida(sal)!==anio) return; nSal++;
+    ptArticulosDeSalida(sal).forEach(a=>{ if(!m[a.clave]) m[a.clave]={clave:a.clave,nombre:a.nombre,qty:0,sal:0}; m[a.clave].qty+=a.qty; m[a.clave].sal++; }); });
+  // ZFE3 cargados desde CARGA PDF (el artículo se lee del propio PDF); si ya figura como salida de la app no se cuenta dos veces
+  const desp=new Set();
+  ptZfe3Pdf.forEach(r=>{ const y=String(r.fecha||'').slice(0,4); if(!(parseInt(y,10)>=PT_DESDE_ANIO)) return; if(anio && anio!=='todos' && y!==anio) return; if(yaEnApp.has(nz(r.despacho))) return;
+    desp.add(r.despacho); const k=String(r.articulo); if(!m[k]) m[k]={clave:k,nombre:'(CARGA PDF)',qty:0,sal:0}; m[k].qty+=+r.cantidad||0; m[k].sal++; });
+  nSal+=desp.size;
+  const arr=Object.values(m).sort((a,b)=>b.qty-a.qty); const tot=arr.reduce((s,r)=>s+r.qty,0);
+  return {arr,tot,nSal,anio};
+}
+function ptSalidosRender(){
+  const sel=document.getElementById('pts-anio'); if(!sel) return;
+  if(!sel.options.length){
+    const ys=[...new Set([String(PT_DESDE_ANIO),...salidaHistorial.filter(ptCuenta).map(ptAnioSalida)])].sort().reverse();
+    sel.innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('')+(ys.length>1?'<option value="todos">Todos</option>':'');
+    const hoy=String(new Date().getFullYear()); sel.value=ys.includes(hoy)?hoy:ys[0];
+  }
+  const {arr,tot,nSal}=ptSalidosDatos();
+  document.getElementById('pts-resumen').innerHTML = arr.length ? `<b>${ptN(tot)}</b> unidades salidas de zona en <b>${nSal}</b> salida(s) · <b>${arr.length}</b> artículo(s)` : 'Todavía no hay salidas en este período. Se empieza de cero desde enero '+PT_DESDE_ANIO+': las salidas anteriores no se cuentan.';
+  document.getElementById('pts-tbody').innerHTML = arr.map((r,i)=>{ const pc=tot>0?r.qty/tot*100:0;
+    return `<tr><td class="mono">${i+1}</td><td class="mono"><b>${escPror(r.clave)}</b></td><td>${escPror(r.nombre)}</td><td class="mono" style="text-align:right"><b>${ptN(r.qty)}</b></td><td class="mono" style="text-align:right">${r.sal}</td><td style="text-align:right"><span class="mono">${pc.toFixed(1)}%</span><div style="height:4px;background:var(--bg3);border-radius:2px;margin-top:2px"><div style="height:4px;width:${pc.toFixed(1)}%;background:var(--ac);border-radius:2px"></div></div></td></tr>`; }).join('');
+}
+function ptSalidosCSV(){
+  const {arr,tot,anio}=ptSalidosDatos();
+  const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv='\ufeff'+['Puesto;Artículo;Descripción;Unidades salidas;Cant. de salidas;% del total'].concat(arr.map((r,i)=>[i+1,r.clave,r.nombre,r.qty,r.sal,(tot>0?(r.qty/tot*100).toFixed(1):0)].map(esc).join(';'))).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='productos_salidos_'+anio+'.csv'; a.click();
+}
+function ptRender(){
+  ptSalidosRender();
+  const q=(document.getElementById('pt-buscar')?.value||'').trim().toLowerCase();
+  const tb=document.getElementById('pt-tbody'); if(!tb) return;
+  const rows=ptStock.filter(r=>!q||(r.clave+' '+(r.nombre||'')).toLowerCase().includes(q));
+  let tz=0,te=0,tc=0;
+  tb.innerHTML = rows.length ? rows.map(r=>{ tz+=+r.zona||0; te+=+r.externo||0; tc+=+r.clientes||0;
+    const neg=(+r.zona<0)?' style="color:var(--rd);text-align:right"':' style="text-align:right"';
+    return `<tr><td class="mono"><b>${escPror(r.clave)}</b></td><td>${escPror(r.nombre||'')}</td><td class="mono"${neg}>${ptN(r.zona)}</td><td class="mono" style="text-align:right">${ptN(r.externo)}</td><td class="mono" style="text-align:right">${ptN(r.clientes)}</td><td class="mono" style="text-align:right"><b>${ptN((+r.zona||0)+(+r.externo||0)+(+r.clientes||0))}</b></td></tr>`; }).join('')
+    + `<tr style="background:var(--bg3)"><td colspan="2"><b>TOTAL</b></td><td class="mono" style="text-align:right"><b>${ptN(tz)}</b></td><td class="mono" style="text-align:right"><b>${ptN(te)}</b></td><td class="mono" style="text-align:right"><b>${ptN(tc)}</b></td><td class="mono" style="text-align:right"><b>${ptN(tz+te+tc)}</b></td></tr>`
+    : '<tr><td colspan="6" class="t2">Todavía no hay artículos. Cargá el stock inicial con "Cargar / ajustar stock" o confirmá una salida ZFE3.</td></tr>';
+  const mv=document.getElementById('pt-movs');
+  if(mv) mv.innerHTML = ptMovs.length ? ptMovs.slice(0,100).map(m=>`<tr><td class="mono">${escPror(String(m.ts||'').slice(0,16).replace('T',' '))}</td><td class="mono">${escPror(m.clave)}</td><td>${escPror(m.tipo||'')}</td><td>${escPror(PT_UBIC[m.desde]||m.desde||'—')} → ${escPror(PT_UBIC[m.hacia]||m.hacia||'—')}</td><td class="mono" style="text-align:right">${ptN(m.cant)}</td><td>${escPror((m.salida_nro||'')+(m.zfe_nro?' · '+m.zfe_nro:''))}</td><td>${escPror(m.usuario||'')}</td></tr>`).join('') : '<tr><td colspan="7" class="t2">Sin movimientos.</td></tr>';
+}
+// aplica cambios (delta por ubicación) y registra el movimiento
+async function ptAplicar(clave,nombre,delta,movs){
+  clave=String(clave).trim(); if(!clave) throw new Error('Falta el artículo');
+  let r=ptStock.find(x=>x.clave===clave);
+  if(!r){ r={clave,nombre:nombre||'',zona:0,externo:0,clientes:0}; ptStock.push(r); }
+  if(nombre && !r.nombre) r.nombre=nombre;
+  ['zona','externo','clientes'].forEach(u=>{ if(delta[u]) r[u]=parseFloat(((+r[u]||0)+delta[u]).toFixed(3)); });
+  await sbFetch('pt_stock',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({clave:r.clave,nombre:r.nombre,zona:r.zona,externo:r.externo,clientes:r.clientes,updated_at:new Date().toISOString()})});
+  const usr=(typeof getUserLabel==='function'?getUserLabel():'')||'';
+  const filas=movs.map(m=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),clave:r.clave,nombre:r.nombre,usuario:usr,...m}));
+  await sbFetch('pt_mov',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(filas)});
+  filas.forEach(f=>ptMovs.unshift({...f,ts:new Date().toISOString()}));
+}
+function ptForm(modo){
+  let m=document.getElementById('pt-form-modal'); if(m) m.remove();
+  m=document.createElement('div'); m.id='pt-form-modal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+  const ubOpt=sel=>Object.entries(PT_UBIC).map(([k,v])=>`<option value="${k}"${k===sel?' selected':''}>${v}</option>`).join('');
+  const art=`<div class="ff"><label>Artículo (ej: 3072/1)</label><input id="ptf-clave" list="pt-claves" oninput="ptFormAuto()"/><datalist id="pt-claves">${ptStock.map(r=>`<option value="${escPror(r.clave)}">${escPror(r.nombre||'')}</option>`).join('')}</datalist></div>
+    <div class="ff"><label>Descripción</label><input id="ptf-nombre"/></div>`;
+  m.innerHTML = modo==='ajuste'
+   ? `<div class="card" style="max-width:480px;width:100%"><div class="ct">✏️ Cargar / ajustar stock</div>${art}
+      <div class="fr"><div class="ff"><label>Ubicación</label><select id="ptf-ub">${ubOpt('zona')}</select></div><div class="ff"><label>Cantidad real (queda fijada en este valor)</label><input id="ptf-cant" type="number" step="1"/></div></div>
+      <div class="ff"><label>Nota (opcional)</label><input id="ptf-nota" placeholder="ej: stock inicial, conteo físico"/></div>
+      <div id="ptf-msg" style="font-size:12px;margin:6px 0;color:var(--rd)"></div>
+      <div style="display:flex;gap:8px"><button class="btn btnp" onclick="ptFormOk('ajuste')">Guardar</button><button class="btn" onclick="document.getElementById('pt-form-modal').remove()">Cancelar</button></div></div>`
+   : `<div class="card" style="max-width:480px;width:100%"><div class="ct">🔁 Trasladar</div>${art}
+      <div class="fr"><div class="ff"><label>Desde</label><select id="ptf-de">${ubOpt('externo')}</select></div><div class="ff"><label>Hacia</label><select id="ptf-a">${ubOpt('clientes')}</select></div><div class="ff"><label>Cantidad</label><input id="ptf-cant" type="number" step="1" min="0"/></div></div>
+      <div class="ff"><label>Nota (opcional)</label><input id="ptf-nota" placeholder="ej: remito 0001-0000123"/></div>
+      <div id="ptf-msg" style="font-size:12px;margin:6px 0;color:var(--rd)"></div>
+      <div style="display:flex;gap:8px"><button class="btn btnp" onclick="ptFormOk('traslado')">Trasladar</button><button class="btn" onclick="document.getElementById('pt-form-modal').remove()">Cancelar</button></div></div>`;
+  document.body.appendChild(m);
+}
+function ptFormAuto(){ const c=document.getElementById('ptf-clave').value.trim(); const r=ptStock.find(x=>x.clave===c); if(r&&!document.getElementById('ptf-nombre').value) document.getElementById('ptf-nombre').value=r.nombre||''; }
+async function ptFormOk(modo){
+  const em=document.getElementById('ptf-msg'); const clave=document.getElementById('ptf-clave').value.trim(), nombre=document.getElementById('ptf-nombre').value.trim(), cant=parseFloat(document.getElementById('ptf-cant').value), nota=document.getElementById('ptf-nota').value.trim();
+  if(!clave){ em.textContent='Poné el artículo.'; return; }
+  if(isNaN(cant)||cant<0){ em.textContent='Poné una cantidad válida.'; return; }
+  try{
+    if(modo==='ajuste'){
+      const ub=document.getElementById('ptf-ub').value; const r=ptStock.find(x=>x.clave===clave); const act=r?(+r[ub]||0):0;
+      await ptAplicar(clave,nombre,{[ub]:cant-act},[{tipo:'ajuste',desde:null,hacia:ub,cant:cant-act,nota:nota||'ajuste manual'}]);
+    } else {
+      const de=document.getElementById('ptf-de').value, a=document.getElementById('ptf-a').value;
+      if(de===a){ em.textContent='Elegí lugares distintos.'; return; }
+      const r=ptStock.find(x=>x.clave===clave); if(!r){ em.textContent='Ese artículo no tiene stock cargado.'; return; }
+      if(cant>(+r[de]||0) && !confirm(`En ${PT_UBIC[de]} hay ${ptN(r[de])} y querés pasar ${ptN(cant)}. ¿Seguir igual?`)) return;
+      await ptAplicar(clave,nombre,{[de]:-cant,[a]:cant},[{tipo:'traslado',desde:de,hacia:a,cant,nota}]);
+    }
+    document.getElementById('pt-form-modal').remove(); ptRender(); ptMsg('Guardado.',true);
+  }catch(e){ em.textContent=ptErr(e); }
+}
+// ── Al confirmar un ZFE3: ¿cada artículo va al galpón externo, a clientes o dividido? ──
+function ptArticulosDeSalida(sal){
+  const m={};
+  (sal.lineas||[]).forEach(l=>{ const k=String(l.artNum||l.n)+(l.med||''); if(!m[k]) m[k]={clave:k,nombre:l.n||'',qty:0}; m[k].qty+=+l.qty||0; });
+  (sal.sabanas||[]).forEach(l=>{ const k=String(l.codigo||l.receta_codigo); if(!m[k]) m[k]={clave:k,nombre:l.receta_nombre||'',qty:0}; m[k].qty+=+l.cantidad||0; });
+  return Object.values(m);
+}
+async function ptOfrecerDestino(sal){
+  if(!sal) return;
+  try{ ptStock = await sbFetch('pt_stock?select=*&order=clave.asc',{method:'GET',headers:{'Prefer':''}})||[];
+       const ya = await sbFetch('pt_mov?select=id&tipo=eq.salida&salida_nro=eq.'+encodeURIComponent(sal.nro)+'&limit=1',{method:'GET',headers:{'Prefer':''}});
+       if(ya && ya.length){ alert('Esta salida ya tiene su destino cargado en Stock Producto Terminado.'); return; }
+  }catch(e){ alert(ptErr(e)); return; }
+  const arts=ptArticulosDeSalida(sal); if(!arts.length) return;
+  window._ptSal=sal; window._ptArts=arts;
+  let m=document.getElementById('pt-dest-modal'); if(m) m.remove();
+  m=document.createElement('div'); m.id='pt-dest-modal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+  m.innerHTML=`<div class="card" style="max-width:640px;width:100%"><div class="ct">📦 Salida ${escPror(sal.nro)} — ¿adónde va cada artículo?</div>
+    <div class="t2" style="font-size:12px;margin-bottom:8px">Repartí la cantidad entre <b>Envío clientes</b> y <b>Galpón externo</b>. Se descuenta de "dentro de zona".</div>
+    <table><thead><tr><th>Artículo</th><th>Cant.</th><th>→ Clientes</th><th>→ Galpón externo</th></tr></thead><tbody>`
+    + arts.map((a,i)=>`<tr><td><b>${escPror(a.clave)}</b><div class="t2" style="font-size:10px">${escPror(a.nombre)}</div></td><td class="mono">${ptN(a.qty)}</td>
+      <td><input id="ptd-c-${i}" type="number" step="1" min="0" style="width:90px" value="${a.qty}" oninput="ptDestCalc(${i},'c')"/></td>
+      <td><input id="ptd-e-${i}" type="number" step="1" min="0" style="width:90px" value="0" oninput="ptDestCalc(${i},'e')"/><div id="ptd-w-${i}" style="font-size:10px;color:var(--rd)"></div></td></tr>`).join('')
+    + `</tbody></table><div id="ptd-msg" style="font-size:12px;margin:8px 0;color:var(--rd)"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btnp" onclick="ptDestGuardar()">Guardar destino</button><button class="btn" onclick="document.getElementById('pt-dest-modal').remove()">Lo cargo después</button></div></div>`;
+  document.body.appendChild(m);
+}
+// al tocar un casillero, el otro se completa con el resto
+function ptDestCalc(i,cual){
+  const q=window._ptArts[i].qty, c=document.getElementById('ptd-c-'+i), e=document.getElementById('ptd-e-'+i);
+  const v=parseFloat((cual==='c'?c:e).value)||0; const resto=Math.max(0,parseFloat((q-v).toFixed(3)));
+  (cual==='c'?e:c).value=resto;
+  document.getElementById('ptd-w-'+i).textContent = v>q ? 'Más que la cantidad de la salida' : '';
+}
+async function ptDestGuardar(){
+  const sal=window._ptSal, arts=window._ptArts, em=document.getElementById('ptd-msg'); em.textContent='';
+  const plan=[];
+  for(let i=0;i<arts.length;i++){
+    const c=parseFloat(document.getElementById('ptd-c-'+i).value)||0, e=parseFloat(document.getElementById('ptd-e-'+i).value)||0;
+    if(Math.abs(c+e-arts[i].qty)>0.001){ em.textContent=`${arts[i].clave}: clientes + externo (${ptN(c+e)}) tiene que dar ${ptN(arts[i].qty)}.`; return; }
+    plan.push({a:arts[i],c,e});
+  }
+  try{
+    for(const {a,c,e} of plan){
+      const base={tipo:'salida',desde:'zona',salida_nro:sal.nro,zfe_nro:sal.zfeNro||null};
+      const movs=[]; if(c>0) movs.push({...base,hacia:'clientes',cant:c}); if(e>0) movs.push({...base,hacia:'externo',cant:e});
+      await ptAplicar(a.clave,a.nombre,{zona:-(c+e),clientes:c,externo:e},movs);
+    }
+    document.getElementById('pt-dest-modal').remove();
+    if(typeof showToast==='function') showToast('Stock producto terminado actualizado');
+    ptRender();
+  }catch(e){ em.textContent=ptErr(e); }
 }
 
 // ===================== DESPACHOS DE PICO → BS AS (AUTO / SALI + guía LAKAUT) =====================

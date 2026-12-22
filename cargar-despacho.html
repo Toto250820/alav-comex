@@ -439,7 +439,23 @@ function parseDespacho(fullPagesText) {
         if(sm) sim = num(sm[1]);
       });
     }
-    return {despacho, tipo, fecha, consumos: Object.values(consumosMap), tasas, sim};
+    // Productos que salen (solo ZFE3): el artículo viene como AB(1070/1) = MODELO, y la cantidad en "Unidades"
+    const productos = [];
+    if(tipo === 'ZFE3'){
+      fullPagesText.forEach(raw=>{
+        const text = raw.replace(/\|/g,' ').replace(/\s+/g,' ');
+        const ms = [...text.matchAll(/AB\(([^)]*)\)\s*=\s*Ingrese el MODELO/g)];
+        ms.forEach((m,k)=>{
+          const fin = k+1<ms.length ? ms[k+1].index : text.length;
+          const seg = text.slice(m.index, fin);
+          const q = seg.match(/a\)\s*Opciones\s*\/\s*b\)\s*Ventajas\s+(\S+)\s+([\d.]+,\d+)/);
+          const ant = text.slice(Math.max(0,m.index-1500), m.index).match(/\b(\d{4})\s+N\s/g);
+          const itemNum = ant ? parseInt(ant[ant.length-1]) : (productos.length+1);
+          productos.push({item:itemNum, articulo:m[1].trim(), unidad:q?q[1]:'UNIDAD', cantidad:q?num(q[2]):0});
+        });
+      });
+    }
+    return {despacho, tipo, fecha, consumos: Object.values(consumosMap), tasas, sim, productos};
     }
   }
 
@@ -836,6 +852,7 @@ async function registrarLote(files){
           extraTz = ` · ${rowsT.length} ítem(s) del TZF5 cargados en Insumos terminados`;
         }catch(e){ extraTz = ' · ⚠ no se pudieron cargar los ítems del TZF5 ('+e.message+')'; }
       }
+      extraTz += await guardarProductosZFE3(p);
       linea(`${p.tipo} ${p.despacho}${sal?' · salida '+sal:''}: ${logRows.length-nF} ✓ encontrados, ${nF} NO encontrados${extraTz}`, nF?false:true);
     }catch(e){ linea(`${file.name}: error — ${e.message}`, false); }
   }
@@ -843,6 +860,17 @@ async function registrarLote(files){
   document.getElementById('lote-inp').value='';
 }
 
+// Guarda los artículos que salen en este ZFE3 (para el balance "Productos salidos de zona" de la app)
+async function guardarProductosZFE3(p){
+  if(!p || p.tipo!=='ZFE3') return '';
+  if(!p.productos || !p.productos.length) return ' · ⚠ no encontré el artículo (MODELO) en este ZFE3';
+  try{
+    const quien = localStorage.getItem('ga_user_label')||'alguien';
+    const rows = p.productos.map(x=>({id:p.despacho+'|'+x.item, despacho:p.despacho, item:x.item, articulo:x.articulo, unidad:x.unidad, cantidad:x.cantidad, fecha:p.fecha, creado_por:quien}));
+    await sbFetch('zfe3_productos',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
+    return ' · '+rows.length+' artículo(s) salido(s): '+rows.map(r=>r.articulo+' × '+r.cantidad).join(', ');
+  }catch(e){ return ' · ⚠ no pude guardar los artículos salidos: '+e.message+(/zfe3_productos|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "zfe3_productos_setup.sql" en Supabase.':''); }
+}
 async function registrarSoloZFE3(){
   const p = currentParsed; if(!p) return;
   const btn = document.getElementById('btn-registrar-zfe3'); btn.disabled = true; btn.textContent = 'Registrando...';
@@ -859,7 +887,8 @@ async function registrarSoloZFE3(){
   const nF = logRows.filter(x=>x.estado==='pendiente').length;
   try{
     await sbFetch('descuentos_pendientes', {method:'POST', headers:{'Prefer':'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify(logRows)});
-    document.getElementById('success-box').innerHTML = `<div class="ok">✓ Registrado el detalle de <b>${p.despacho}</b> (sin tocar el stock): ${logRows.length-nF} encontrados y <b>${nF} NO encontrados</b>.
+    const prodMsg2 = await guardarProductosZFE3(p);
+    document.getElementById('success-box').innerHTML = `<div class="ok">✓ Registrado el detalle de <b>${p.despacho}</b> (sin tocar el stock): ${logRows.length-nF} encontrados y <b>${nF} NO encontrados</b>.${prodMsg2}
       <br>Los "encontrados" se muestran como descontados (el PDF ya se había procesado antes). Si algún despacho lo cargaste al stock <i>después</i> de subir este PDF, revisá su saldo.
       <br>Verlo en <b>Stock → Control de descuentos</b>. <a href="./index.html" style="color:var(--gr);font-weight:600">Ir a la app →</a></div>`;
     document.getElementById('zfe3-box').style.display='none';
@@ -953,10 +982,11 @@ async function confirmarZFE3(){
       tzMsg = `<br>⚠️ No se pudieron cargar los ítems del TZF5 a Insumos importados: ${e.message}${falta}`;
     }
   }
+  const prodMsg = await guardarProductosZFE3(p);
   document.getElementById('success-box').innerHTML = `<div class="${fail?'err':'ok'}">
     ${fail? '⚠️' : '✓'} ${p.tipo==='TZF5'?'TZF5':'ZFE3'} <b>${p.despacho}</b>: ${ok} ítem${ok!==1?'s':''} descontado${ok!==1?'s':''} y verificado${ok!==1?'s':''} de verdad${fail?`, <b>${fail} SIN aplicar</b>`:''}.
     ${fail?`<ul style="margin:8px 0 0 18px;font-family:var(--mn);font-size:11px">${erroresDetalle.map(e=>`<li>${e}</li>`).join('')}</ul>`:''}
-    ${tzMsg}${pendMsg}
+    ${tzMsg}${pendMsg}${prodMsg}
     <br><a href="./index.html" style="color:var(--gr);font-weight:600">Ir a la app →</a></div>`;
   document.getElementById('zfe3-box').style.display='none';
 }
