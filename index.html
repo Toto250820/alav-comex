@@ -249,13 +249,18 @@ html[data-theme="dark"]{
 
     <button class="nb" onclick="showSec('hist',this)">Historial</button>
     <button class="nb nptstock" onclick="cerrarSubmenusNav();showSec('pt',this)">Stock Prod. Terminado</button>
+    <button class="nb noenvio" onclick="cerrarSubmenusNav();showSec('oe',this)">Orden de envío</button>
+    <button class="nb nbaseinfo" onclick="toggleNavMenu('base-submenu')">Base de información ▾</button>
+    <div id="base-submenu" class="nav-submenu" style="display:none;flex-direction:column;gap:2px;padding:4px 0 4px 14px">
+      <button class="nb" onclick="cerrarSubmenusNav();docsCat='CTZF';showSec('docs',this)">CTZF</button>
+    </div>
 
     <button class="nb nadm" style="display:none"></button>
     <button class="nb ncalc" style="display:none" onclick="showSec('calc',this)"></button>
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 22/12 12:00</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 10:00</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -572,6 +577,63 @@ html[data-theme="dark"]{
   <div class="card">
     <div class="ct">Últimos movimientos</div>
     <div class="tw"><table><thead><tr><th>Fecha</th><th>Artículo</th><th>Tipo</th><th>Desde → Hacia</th><th style="text-align:right">Cant.</th><th>Salida / ZFE3</th><th>Usuario</th></tr></thead><tbody id="pt-movs"></tbody></table></div>
+  </div>
+</div>
+
+<div id="sec-oe" class="sec">
+  <div class="stit">Orden de envío</div>
+  <div class="card">
+    <div class="t2" style="font-size:12px;margin-bottom:8px">Armá la orden eligiendo artículo y medida. Te dice cuánto hay en el <b>galpón externo</b> y calcula bultos, kg, m³ y camiones. Al confirmar, <b>descuenta del galpón externo</b> y lo pasa a "Envío clientes".</div>
+    <div class="fr">
+      <div class="ff" style="max-width:150px"><label>N° de orden</label><input id="oe-nro" readonly/></div>
+      <div class="ff" style="max-width:150px"><label>Fecha</label><input id="oe-fecha" type="date"/></div>
+      <div class="ff"><label>Cliente / destino (opcional)</label><input id="oe-dest" placeholder="ej: Cliente X — Córdoba"/></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ct">1. Elegí el artículo</div>
+    <div class="fr" style="align-items:flex-end">
+      <div class="ff" style="max-width:220px"><label>Artículo (ej: 5080)</label><input id="oe-base" list="oe-bases" oninput="oeVariantes()" autocomplete="off"/><datalist id="oe-bases"></datalist></div>
+    </div>
+    <div id="oe-variantes" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <div class="ct">2. Líneas de la orden</div>
+    <div class="tw"><table><thead><tr><th>Artículo</th><th style="text-align:right">En galpón</th><th>Cantidad</th><th>Unid. x bulto</th><th>Kg x bulto</th><th>m³ x bulto</th><th style="text-align:right">Bultos</th><th style="text-align:right">Kg</th><th style="text-align:right">m³</th><th></th></tr></thead><tbody id="oe-tbody"></tbody></table></div>
+    <div id="oe-tot" style="margin:12px 0;font-size:14px"></div>
+    <div id="oe-msg" style="font-size:12px;margin:6px 0"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btnp" onclick="oeConfirmar()">✓ Confirmar y descontar del galpón externo</button>
+      <button class="btn" onclick="oeImprimir()">🖨 Imprimir</button>
+      <button class="btn" onclick="oeLimpiar()">Limpiar</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ct">Órdenes anteriores</div>
+    <div class="tw"><table><thead><tr><th>N°</th><th>Fecha</th><th>Destino</th><th style="text-align:right">Bultos</th><th style="text-align:right">m³</th><th style="text-align:right">Camiones</th><th>Usuario</th><th></th></tr></thead><tbody id="oe-hist"></tbody></table></div>
+  </div>
+</div>
+
+<div id="sec-docs" class="sec">
+  <div class="stit" id="docs-titulo">Base de información — CTZF</div>
+  <div class="card">
+    <div class="ct">Subir un certificado</div>
+    <div class="fr">
+      <div class="ff" style="max-width:200px"><label>N° de CTZF</label><input id="docs-num" placeholder="ej: 194"/></div>
+      <div class="ff"><label>Descripción</label><input id="docs-tit" placeholder="ej: Certificado de transformación — acolchados"/></div>
+      <div class="ff" style="max-width:170px"><label>Fecha (opcional)</label><input id="docs-fecha" type="date"/></div>
+    </div>
+    <div class="ff"><label>Notas (opcional)</label><input id="docs-notas" placeholder="ej: vigente hasta..., RIP #1 al #20"/></div>
+    <div class="ff"><label>Archivo (PDF o imagen, hasta 10 MB)</label><input id="docs-file" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" onchange="docsArchivoElegido()"/></div>
+    <div id="docs-msg" style="font-size:12px;margin:6px 0"></div>
+    <button class="btn btnp" onclick="docsSubir()">⬆ Subir y guardar</button>
+  </div>
+  <div class="card">
+    <div class="fr" style="align-items:flex-end">
+      <div class="ff" style="max-width:300px"><label>Buscar</label><input id="docs-buscar" oninput="docsRender()" placeholder="número, descripción o nota"/></div>
+      <button class="btn" onclick="docsAbrir()">↻ Actualizar</button>
+    </div>
+    <div class="tw"><table><thead><tr><th>N°</th><th>Descripción</th><th>Fecha</th><th>Notas</th><th>Archivo</th><th>Subido por</th><th></th></tr></thead><tbody id="docs-tbody"></tbody></table></div>
   </div>
 </div>
 
@@ -2362,6 +2424,8 @@ function showSec(id,btn){
   if(id==='fact') factAbrir();
   if(id==='dpico') dpAbrir();
   if(id==='pt') ptAbrir();
+  if(id==='oe') oeAbrir();
+  if(id==='docs') docsAbrir();
   if(id==='cargapdf') abrirCargaPdf();
   if(id==='et19vinc') initVincularET19();
   if(id==='et19exp') initExplorarET19();
@@ -9006,6 +9070,187 @@ async function ptFormOk(modo){
     document.getElementById('pt-form-modal').remove(); ptRender(); ptMsg('Guardado.',true);
   }catch(e){ em.textContent=ptErr(e); }
 }
+
+
+// ===================== BASE DE INFORMACIÓN (documentos guardados en la app: CTZF, ...) =====================
+let docsCat='CTZF', docsLista=[];
+function docsMsg(t,ok){ const m=document.getElementById('docs-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
+function docsTam(n){ n=+n||0; return n>=1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB'; }
+async function docsAbrir(){
+  const t=document.getElementById('docs-titulo'); if(t) t.textContent='Base de información — '+docsCat;
+  try{
+    docsLista = await sbFetch('documentos?select=id,categoria,numero,titulo,fecha,notas,archivo_nombre,mime,tamano,creado_por,created_at&categoria=eq.'+encodeURIComponent(docsCat)+'&order=created_at.desc&limit=500',{method:'GET',headers:{'Prefer':''}})||[];
+    docsMsg('');
+  }catch(e){ docsLista=[]; docsMsg('⚠ '+e.message+(/documentos|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "documentos_setup.sql" en Supabase.':'')); }
+  docsRender();
+}
+function docsRender(){
+  const tb=document.getElementById('docs-tbody'); if(!tb) return;
+  const q=(document.getElementById('docs-buscar')?.value||'').trim().toLowerCase();
+  const rows=docsLista.filter(d=>!q||[d.numero,d.titulo,d.notas,d.archivo_nombre].join(' ').toLowerCase().includes(q));
+  tb.innerHTML = rows.length ? rows.map(d=>`<tr><td class="mono"><b>${escPror(d.numero||'')}</b></td><td>${escPror(d.titulo||'')}</td><td>${escPror(d.fecha||'')}</td><td class="t2" style="font-size:11px">${escPror(d.notas||'')}</td><td class="t2" style="font-size:11px">${escPror(d.archivo_nombre||'')} · ${docsTam(d.tamano)}</td><td>${escPror(d.creado_por||'')}</td>
+    <td style="white-space:nowrap"><button class="btn" style="padding:3px 8px;font-size:11px" onclick="docsVer('${escPror(d.id)}',false)">👁 Ver</button> <button class="btn" style="padding:3px 8px;font-size:11px" onclick="docsVer('${escPror(d.id)}',true)">⬇</button> <button class="btn btnd" style="padding:3px 8px;font-size:11px" onclick="docsBorrar('${escPror(d.id)}')">🗑</button></td></tr>`).join('')
+    : '<tr><td colspan="7" class="t2">No hay documentos'+(q?' que coincidan con la búsqueda':' cargados todavía')+'.</td></tr>';
+}
+function docsArchivoElegido(){
+  const f=document.getElementById('docs-file').files[0]; if(!f) return;
+  const t=document.getElementById('docs-tit'); const n=document.getElementById('docs-num');
+  if(!t.value) t.value=f.name.replace(/\.[^.]+$/,'');
+  if(!n.value){ const m=f.name.match(/(\d{2,})/); if(m) n.value=m[1]; }
+}
+function docsLeer(file){ return new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]||''); r.onerror=()=>ko(new Error('No pude leer el archivo')); r.readAsDataURL(file); }); }
+async function docsSubir(){
+  const f=document.getElementById('docs-file').files[0];
+  const num=document.getElementById('docs-num').value.trim(), tit=document.getElementById('docs-tit').value.trim();
+  if(!f){ docsMsg('Elegí un archivo.'); return; }
+  if(!num && !tit){ docsMsg('Poné el número o la descripción.'); return; }
+  if(f.size>10*1024*1024){ docsMsg('El archivo pesa '+docsTam(f.size)+'. El máximo es 10 MB.'); return; }
+  if(num && docsLista.some(d=>String(d.numero||'').toLowerCase()===num.toLowerCase()) && !confirm('Ya hay un documento con el N° '+num+'. ¿Subir este igual?')) return;
+  docsMsg('Subiendo...',true);
+  try{
+    const data=await docsLeer(f);
+    const id=docsCat+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const usr=(typeof getUserLabel==='function'?getUserLabel():'')||'';
+    await sbFetch('documentos',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({id,categoria:docsCat,numero:num,titulo:tit,fecha:document.getElementById('docs-fecha').value||null,notas:document.getElementById('docs-notas').value.trim(),archivo_nombre:f.name,mime:f.type||'application/octet-stream',tamano:f.size,data,creado_por:usr})});
+    ['docs-num','docs-tit','docs-fecha','docs-notas','docs-file'].forEach(i=>{ document.getElementById(i).value=''; });
+    docsMsg('Guardado.',true); await docsAbrir();
+  }catch(e){ docsMsg('⚠ '+e.message+(/documentos|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "documentos_setup.sql" en Supabase.':'')); }
+}
+async function docsVer(id,descargar){
+  const d=docsLista.find(x=>x.id===id); if(!d) return;
+  const w = descargar ? null : window.open('','_blank');
+  try{
+    const r=await sbFetch('documentos?select=data,mime,archivo_nombre&id=eq.'+encodeURIComponent(id),{method:'GET',headers:{'Prefer':''}});
+    if(!r||!r[0]||!r[0].data) throw new Error('El documento no tiene contenido');
+    const bin=atob(r[0].data); const arr=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([arr],{type:r[0].mime||'application/octet-stream'}));
+    if(w && !descargar){ w.location=url; }
+    else { const a=document.createElement('a'); a.href=url; a.download=r[0].archivo_nombre||'documento'; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){ if(w) w.close(); docsMsg('⚠ '+e.message); }
+}
+async function docsBorrar(id){
+  const d=docsLista.find(x=>x.id===id); if(!d) return;
+  if(!confirm('¿Borrar "'+(d.numero||'')+' '+(d.titulo||d.archivo_nombre)+'"? No se puede deshacer.')) return;
+  try{ await sbFetch('documentos?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}}); await docsAbrir(); docsMsg('Borrado.',true); }
+  catch(e){ docsMsg('⚠ '+e.message); }
+}
+
+// ===================== ORDEN DE ENVÍO (elige artículos del galpón externo; bultos / kg / m³ / camiones) =====================
+let oeLineas=[], oeFichas={}, oeOrdenes=[];
+function oeMsg(t,ok){ const m=document.getElementById('oe-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
+function oeBase(c){ return String(c).split('/')[0]; }
+function oeDefaultUB(clave){
+  const m=String(clave).match(/^(.*?)(\/\d+)/); if(!m) return '';
+  for(const t of ['triples','bunny','shura','microsherpa','micromicro','art4009','suede','patagonia3072','patagonia3074','patagonia3076']){
+    try{ const a=getArt(t); if(String(a.num)===m[1] && a.b && a.b[m[2]]) return a.b[m[2]]; }catch(e){}
+  }
+  return '';
+}
+async function oeAbrir(){
+  try{
+    ptStock = await sbFetch('pt_stock?select=*&order=clave.asc',{method:'GET',headers:{'Prefer':''}})||[];
+    (await sbFetch('pt_ficha?select=*',{method:'GET',headers:{'Prefer':''}})||[]).forEach(f=>{ oeFichas[f.clave]=f; });
+    oeOrdenes = await sbFetch('ordenes_envio?select=*&order=created_at.desc&limit=100',{method:'GET',headers:{'Prefer':''}})||[];
+    oeMsg('');
+  }catch(e){ oeMsg('⚠ '+e.message+(/pt_ficha|ordenes_envio|pt_stock|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "orden_envio_setup.sql" (y "pt_stock_setup.sql") en Supabase.':'')); }
+  const f=document.getElementById('oe-fecha'); if(f && !f.value) f.value=new Date().toISOString().slice(0,10);
+  const n=document.getElementById('oe-nro'); if(n && !n.value) n.value='OE-'+String(oeOrdenes.length+1).padStart(4,'0');
+  document.getElementById('oe-bases').innerHTML=[...new Set(ptStock.map(r=>oeBase(r.clave)))].map(b=>`<option value="${escPror(b)}">`).join('');
+  oeVariantes(); oeRender(); oeHistRender();
+}
+function oeVariantes(){
+  const q=(document.getElementById('oe-base')?.value||'').trim().toLowerCase(); const el=document.getElementById('oe-variantes'); if(!el) return;
+  if(!q){ el.innerHTML='<span class="t2" style="font-size:12px">Escribí el número de artículo y te muestro sus medidas con lo que hay en el galpón externo.</span>'; return; }
+  const vs=ptStock.filter(r=>oeBase(r.clave).toLowerCase()===q || r.clave.toLowerCase().startsWith(q));
+  el.innerHTML = vs.length ? vs.map(r=>{ const ya=oeLineas.some(l=>l.clave===r.clave);
+    return `<button class="btn" style="margin:0 6px 6px 0;${ya?'opacity:.5':''}" onclick="oeAgregar('${escPror(r.clave).replace(/'/g,"\\'")}')">＋ ${escPror(r.clave)} <span class="t2">· galpón: <b>${ptN(r.externo)}</b></span></button>`; }).join('')
+    : '<span class="t2" style="font-size:12px">No hay stock cargado para ese artículo. Cargalo en "Stock Prod. Terminado → Cargar / ajustar stock" (ubicación: Galpón externo).</span>';
+}
+function oeAgregar(clave){
+  if(oeLineas.some(l=>l.clave===clave)) return;
+  const f=oeFichas[clave]||{};
+  oeLineas.push({clave,qty:'',ub:f.ub||oeDefaultUB(clave)||'',kgb:f.kg_bulto||'',m3b:f.m3_bulto||''});
+  oeRender(); oeVariantes();
+}
+function oeQuitar(i){ oeLineas.splice(i,1); oeRender(); oeVariantes(); }
+function oeCampo(i,k,v){ oeLineas[i][k]=v===''?'':parseFloat(v); oeCalc(); }
+function oeCalcLinea(l){
+  const q=+l.qty||0, ub=+l.ub||0; const bu= ub>0 ? Math.ceil(q/ub) : 0;
+  return {bu, kg:bu*(+l.kgb||0), m3:bu*(+l.m3b||0)};
+}
+function oeRender(){
+  const tb=document.getElementById('oe-tbody'); if(!tb) return;
+  tb.innerHTML = oeLineas.length ? oeLineas.map((l,i)=>{ const st=ptStock.find(r=>r.clave===l.clave)||{externo:0};
+    const inp=(k,w,step)=>`<input type="number" min="0" step="${step}" style="width:${w}px" value="${l[k]}" oninput="oeCampo(${i},'${k}',this.value)"/>`;
+    return `<tr><td class="mono"><b>${escPror(l.clave)}</b></td><td class="mono" style="text-align:right">${ptN(st.externo)}</td><td>${inp('qty',80,1)}<div id="oe-w-${i}" style="font-size:10px;color:var(--rd)"></div></td><td>${inp('ub',60,1)}</td><td>${inp('kgb',70,0.01)}</td><td>${inp('m3b',70,0.001)}</td><td class="mono" style="text-align:right" id="oe-b-${i}">—</td><td class="mono" style="text-align:right" id="oe-k-${i}">—</td><td class="mono" style="text-align:right" id="oe-m-${i}">—</td><td><button class="btn btnd" onclick="oeQuitar(${i})">✕</button></td></tr>`; }).join('')
+    : '<tr><td colspan="10" class="t2">Todavía no agregaste artículos.</td></tr>';
+  oeCalc();
+}
+function oeTotales(){
+  let bu=0,kg=0,m3=0,falta=[];
+  oeLineas.forEach(l=>{ const c=oeCalcLinea(l); bu+=c.bu; kg+=c.kg; m3+=c.m3; if((+l.qty||0)>0 && (!(+l.ub>0)||!(+l.m3b>0)||!(+l.kgb>0))) falta.push(l.clave); });
+  return {bu,kg,m3,cam:m3/M3_CAMION,falta};
+}
+function oeCalc(){
+  oeLineas.forEach((l,i)=>{ const c=oeCalcLinea(l), st=ptStock.find(r=>r.clave===l.clave)||{externo:0};
+    const set=(id,t)=>{ const e=document.getElementById(id); if(e) e.textContent=t; };
+    set('oe-b-'+i, c.bu?ptN(c.bu):'—'); set('oe-k-'+i, c.kg?ptN(c.kg):'—'); set('oe-m-'+i, c.m3?ptN(c.m3):'—');
+    set('oe-w-'+i, (+l.qty||0)>(+st.externo||0) ? 'Más de lo que hay en el galpón ('+ptN(st.externo)+')' : ''); });
+  const t=oeTotales(); const el=document.getElementById('oe-tot'); if(!el) return;
+  el.innerHTML = oeLineas.length ? `Total: <b>${ptN(t.bu)}</b> bultos · <b>${ptN(t.kg)}</b> kg · <b>${t.m3.toLocaleString('es-AR',{maximumFractionDigits:3})}</b> m³ · 🚚 <b>${t.cam.toLocaleString('es-AR',{maximumFractionDigits:2})}</b> camión(es) → <b>${Math.ceil(t.cam-1e-9)}</b> completo(s) <span class="t2">(m³ ÷ ${M3_CAMION})</span>`
+     + (t.falta.length?`<div style="color:var(--yw);font-size:12px;margin-top:4px">⚠ Falta unidades por bulto, kg o m³ en: ${t.falta.map(escPror).join(', ')}. El total no está completo.</div>`:'') : '';
+}
+function oeLimpiar(){ oeLineas=[]; document.getElementById('oe-dest').value=''; oeRender(); oeVariantes(); oeMsg(''); }
+async function oeConfirmar(){
+  const lin=oeLineas.filter(l=>(+l.qty||0)>0);
+  if(!lin.length){ oeMsg('Poné la cantidad en al menos un artículo.'); return; }
+  const pasadas=lin.filter(l=>(+l.qty)>((ptStock.find(r=>r.clave===l.clave)||{}).externo||0));
+  if(pasadas.length && !confirm('Estos artículos piden más de lo que hay en el galpón externo:\n'+pasadas.map(l=>' • '+l.clave).join('\n')+'\n\nEl stock del galpón va a quedar en negativo. ¿Confirmar igual?')) return;
+  const nro=document.getElementById('oe-nro').value, fecha=document.getElementById('oe-fecha').value, dest=document.getElementById('oe-dest').value.trim();
+  const t=oeTotales();
+  const usr=(typeof getUserLabel==='function'?getUserLabel():'')||'';
+  try{
+    // 1) medidas por artículo (se recuerdan para la próxima)
+    const fichas=lin.map(l=>({clave:l.clave,ub:+l.ub||null,kg_bulto:+l.kgb||null,m3_bulto:+l.m3b||null,updated_at:new Date().toISOString()}));
+    await sbFetch('pt_ficha',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(fichas)});
+    fichas.forEach(f=>{ oeFichas[f.clave]=f; });
+    // 2) la orden
+    const lineasGuardar=lin.map(l=>({...l,...oeCalcLinea(l)}));
+    await sbFetch('ordenes_envio',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({id:nro+'_'+Date.now().toString(36),nro,fecha,destino:dest,lineas:lineasGuardar,bultos:t.bu,kg:t.kg,m3:t.m3,camiones:t.cam,creado_por:usr})});
+    // 3) descuento del galpón externo → envío clientes
+    for(const l of lin){
+      await ptAplicar(l.clave,'',{externo:-(+l.qty),clientes:+l.qty},[{tipo:'envio',desde:'externo',hacia:'clientes',cant:+l.qty,salida_nro:nro,nota:dest||null}]);
+    }
+    oeMsg('Orden '+nro+' confirmada. Se descontó del galpón externo.',true);
+    oeOrdenes.unshift({nro,fecha,destino:dest,lineas:lineasGuardar,bultos:t.bu,kg:t.kg,m3:t.m3,camiones:t.cam,creado_por:usr});
+    oeLineas=[]; document.getElementById('oe-dest').value=''; document.getElementById('oe-nro').value='OE-'+String(oeOrdenes.length+1).padStart(4,'0');
+    oeRender(); oeVariantes(); oeHistRender();
+  }catch(e){ oeMsg('⚠ '+e.message+(/pt_ficha|ordenes_envio|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "orden_envio_setup.sql" en Supabase.':'')); }
+}
+function oeHistRender(){
+  const tb=document.getElementById('oe-hist'); if(!tb) return;
+  tb.innerHTML = oeOrdenes.length ? oeOrdenes.map((o,i)=>`<tr><td class="mono"><b>${escPror(o.nro)}</b></td><td>${escPror(o.fecha||'')}</td><td>${escPror(o.destino||'')}</td><td class="mono" style="text-align:right">${ptN(o.bultos)}</td><td class="mono" style="text-align:right">${ptN(o.m3)}</td><td class="mono" style="text-align:right">${ptN(o.camiones)}</td><td>${escPror(o.creado_por||'')}</td><td><button class="btn" style="padding:3px 8px;font-size:11px" onclick="oeImprimir(${i})">🖨</button></td></tr>`).join('')
+    : '<tr><td colspan="8" class="t2">Sin órdenes todavía.</td></tr>';
+}
+function oeImprimir(idx){
+  let nro,fecha,dest,lineas,t;
+  if(idx!==undefined){ const o=oeOrdenes[idx]; nro=o.nro; fecha=o.fecha; dest=o.destino||''; lineas=o.lineas||[]; t={bu:o.bultos,kg:o.kg,m3:o.m3,cam:o.camiones}; }
+  else { nro=document.getElementById('oe-nro').value; fecha=document.getElementById('oe-fecha').value; dest=document.getElementById('oe-dest').value;
+    lineas=oeLineas.filter(l=>(+l.qty||0)>0).map(l=>({...l,...oeCalcLinea(l)})); const tt=oeTotales(); t={bu:tt.bu,kg:tt.kg,m3:tt.m3,cam:tt.cam}; }
+  if(!lineas.length){ alert('No hay líneas para imprimir.'); return; }
+  const f=v=>(Number(v)||0).toLocaleString('es-AR',{maximumFractionDigits:3});
+  const css='*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:11px;color:#000;padding:14px}h1{font-size:16px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:10px 0}th{background:#e8e8e8;border:1px solid #aaa;padding:4px;font-size:10px;text-align:left}td{border:1px solid #ccc;padding:4px}.r{text-align:right}.tot{font-size:13px;margin-top:10px}';
+  const body='<h1>ORDEN DE ENVÍO '+escPror(nro)+'</h1><div>Fecha: '+escPror(fecha||'')+(dest?' &nbsp;|&nbsp; Destino: '+escPror(dest):'')+'</div>'
+    +'<table><thead><tr><th>Artículo</th><th class="r">Cantidad</th><th class="r">Unid. x bulto</th><th class="r">Bultos</th><th class="r">Kg</th><th class="r">m³</th></tr></thead><tbody>'
+    +lineas.map(l=>'<tr><td>'+escPror(l.clave)+'</td><td class="r">'+f(l.qty)+'</td><td class="r">'+f(l.ub)+'</td><td class="r">'+f(l.bu)+'</td><td class="r">'+f(l.kg)+'</td><td class="r">'+f(l.m3)+'</td></tr>').join('')
+    +'</tbody></table><div class="tot"><b>TOTAL:</b> '+f(t.bu)+' bultos · '+f(t.kg)+' kg · '+f(t.m3)+' m³ · <b>'+(Number(t.cam)||0).toLocaleString('es-AR',{maximumFractionDigits:2})+' camión(es)</b> ('+Math.ceil((Number(t.cam)||0)-1e-9)+' completos, m³ ÷ '+M3_CAMION+')</div>';
+  let iframe=document.getElementById('pif');
+  if(!iframe){ iframe=document.createElement('iframe'); iframe.id='pif'; iframe.style.cssText='position:fixed;top:-9999px;left:-9999px;width:297mm;height:210mm;border:none'; document.body.appendChild(iframe); }
+  iframe.onload=function(){iframe.contentWindow.focus();iframe.contentWindow.print();};
+  iframe.srcdoc='<!DOCTYPE html><html><head><meta charset="UTF-8"><style>'+css+'</style></head><body>'+body+'</body></html>';
+}
+
 // ── Al confirmar un ZFE3: ¿cada artículo va al galpón externo, a clientes o dividido? ──
 function ptArticulosDeSalida(sal){
   const m={};
