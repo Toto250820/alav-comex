@@ -262,7 +262,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 13:10</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 13:40</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -3350,7 +3350,7 @@ function calcularInsumosLineaSabana(){
   const info = document.getElementById('sab-linea-info');
   const cont = document.getElementById('sab-linea-insumos');
   const cantidad = parseFloat(document.getElementById('sab-linea-cantidad').value);
-  const codigo = document.getElementById('sab-linea-codigo').value.trim();
+  const codigo = document.getElementById('sab-linea-codigo').value.trim().toUpperCase();
 
   if(!recetaSabanaLineaSel){ info.textContent=''; cont.innerHTML=''; return; }
   if(isNaN(cantidad) || cantidad<=0){ info.textContent='Falta poner la cantidad.'; cont.innerHTML=''; return; }
@@ -3379,7 +3379,7 @@ function calcularInsumosLineaSabana(){
 
 async function agregarLineaSabanaASalida(){
   if(!salidaActiva){ alert('Primero armá o abrí una salida.'); return; }
-  const codigo = document.getElementById('sab-linea-codigo').value.trim();
+  const codigo = document.getElementById('sab-linea-codigo').value.trim().toUpperCase();
   const cantidad = parseFloat(document.getElementById('sab-linea-cantidad').value);
   if(!codigo){ alert('Escribí tu código de referencia (ej: 1070/1F).'); return; }
   if(!recetaSabanaLineaSel){ alert('Elegí una receta de la lista.'); return; }
@@ -8789,7 +8789,7 @@ function quitarInsumoSabana(idx){
 }
 
 async function guardarRecetaSabana(){
-  const codigo = document.getElementById('sab-codigo').value.trim();
+  const codigo = document.getElementById('sab-codigo').value.trim().toUpperCase();
   const nombre = document.getElementById('sab-nombre').value.trim();
   const ncm = document.getElementById('sab-ncm').value.trim();
   const rip = document.getElementById('sab-rip').value.trim();
@@ -8962,7 +8962,7 @@ function packingDeReceta(rec, qty){
 let ptStock=[], ptMovs=[], ptZfe3Pdf=[], ptZfe1=[];
 // Un mismo artículo (ej: 1070/1F) puede ser IMPORTADO (viene por ZFE1) o NACIONAL (sale por ZFE3): se guardan en filas separadas
 const PT_ORI={imp:' · IMP', nac:' · NAC'};
-function ptKey(code,ori){ code=String(code||'').trim(); return /·\s*(IMP|NAC)$/.test(code) ? code : code+PT_ORI[ori]; }
+function ptKey(code,ori){ code=String(code||'').trim().toUpperCase(); return /·\s*(IMP|NAC)$/.test(code) ? code : code+PT_ORI[ori]; }
 const PT_UBIC={zona:'Dentro de zona',externo:'Galpón externo',clientes:'Envío clientes'};
 function ptMsg(t,ok){ const m=document.getElementById('pt-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
 function ptErr(e){ return '⚠ '+e.message+(/pt_stock|pt_mov|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "pt_stock_setup.sql" en Supabase.':''); }
@@ -9092,6 +9092,26 @@ async function ptFormOk(modo){
   }catch(e){ em.textContent=ptErr(e); }
 }
 
+
+
+// ===================== TODO EN MAYÚSCULA =====================
+// Los campos de códigos de artículo pasan a mayúscula apenas se escribe, y TODO lo que se imprime sale en mayúscula.
+(function(){
+  const IDS=['sab-linea-codigo','sab-codigo','ptf-clave','docs-num','oe-cant'];
+  document.addEventListener('input',function(ev){
+    const el=ev.target; if(!el||!el.id||el.tagName!=='INPUT'||el.type==='number'||el.type==='date') return;
+    if(IDS.includes(el.id)){ const a=el.selectionStart,b=el.selectionEnd; const u=el.value.toUpperCase(); if(u!==el.value){ el.value=u; try{ el.setSelectionRange(a,b); }catch(e){} } }
+  },true);
+  const st=document.createElement('style'); st.textContent='#sab-linea-codigo,#sab-codigo,#ptf-clave,#docs-num{text-transform:uppercase}'; document.head.appendChild(st);
+  const MAY='<style>*{text-transform:uppercase!important}</style>';
+  const inyectar=h=>{ if(typeof h!=='string'||h.indexOf('text-transform:uppercase!important')>=0) return h; if(/<head[^>]*>/i.test(h)) return h.replace(/<head[^>]*>/i,m=>m+MAY); if(/<html[^>]*>/i.test(h)) return h.replace(/<html[^>]*>/i,m=>m+MAY); return MAY+h; };
+  // impresiones por iframe (srcdoc)
+  const d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'srcdoc');
+  if(d&&d.set) Object.defineProperty(HTMLIFrameElement.prototype,'srcdoc',{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){ d.set.call(this,inyectar(v)); }});
+  // impresiones en ventana nueva (document.write)
+  const _open=window.open;
+  window.open=function(){ const w=_open.apply(this,arguments); try{ if(w&&w.document){ const dw=w.document.write.bind(w.document); w.document.write=function(h){ return dw(inyectar(h)); }; } }catch(e){} return w; };
+})();
 
 // ===================== BASE DE INFORMACIÓN (documentos guardados en la app: CTZF, ...) =====================
 let docsCat='CTZF', docsLista=[];
