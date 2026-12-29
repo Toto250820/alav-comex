@@ -247,8 +247,11 @@ html[data-theme="dark"]{
     <button class="nb ncargapdf" onclick="cerrarSubmenusNav();showSec('cargapdf',this)">Carga PDF</button>
     <button class="nb ndpico" onclick="cerrarSubmenusNav();showSec('dpico',this)">Despachos Pico <span id="dp-badge" style="display:none;background:var(--rd);color:#fff;border-radius:9px;padding:0 6px;font-size:10px;font-weight:700;margin-left:3px"></span></button>
 
-    <button class="nb nptstock" onclick="cerrarSubmenusNav();showSec('pt',this)">Stock Prod. Terminado</button>
-    <button class="nb noenvio" onclick="cerrarSubmenusNav();showSec('oe',this)">Orden de envío</button>
+    <button class="nb nptstock" onclick="toggleNavMenu('pt-submenu')">Stock Prod. Terminado ▾</button>
+    <div id="pt-submenu" class="nav-submenu" style="display:none;flex-direction:column;gap:2px;padding:4px 0 4px 14px">
+      <button class="nb" onclick="cerrarSubmenusNav();showSec('pt',this)">Stock</button>
+      <button class="nb noenvio" onclick="cerrarSubmenusNav();showSec('oe',this)">Orden de envío</button>
+    </div>
     <button class="nb nbaseinfo" onclick="toggleNavMenu('base-submenu')">Base de información ▾</button>
     <div id="base-submenu" class="nav-submenu" style="display:none;flex-direction:column;gap:2px;padding:4px 0 4px 14px">
       <button class="nb" onclick="cerrarSubmenusNav();docsCat='CTZF';showSec('docs',this)">CTZF</button>
@@ -259,7 +262,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 12:40</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 13:10</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -591,11 +594,14 @@ html[data-theme="dark"]{
     </div>
   </div>
   <div class="card">
-    <div class="ct">1. Elegí el artículo</div>
+    <div class="ct">1. Elegí el artículo y la cantidad</div>
     <div class="fr" style="align-items:flex-end">
-      <div class="ff" style="max-width:220px"><label>Artículo (ej: 5080)</label><input id="oe-base" list="oe-bases" oninput="oeVariantes()" autocomplete="off"/><datalist id="oe-bases"></datalist></div>
+      <div class="ff" style="max-width:170px"><label>Artículo</label><select id="oe-base" onchange="oeVariantes()"></select></div>
+      <div class="ff" style="max-width:260px"><label>Medida / origen (y lo que hay)</label><select id="oe-var" onchange="oeVarCambio()"></select></div>
+      <div class="ff" style="max-width:140px"><label>Cantidad a sacar</label><input id="oe-cant" type="number" min="0" step="1" onkeydown="if(event.key==='Enter')oeAgregarSel()"/></div>
+      <button class="btn btnp" onclick="oeAgregarSel()">＋ Agregar a la orden</button>
     </div>
-    <div id="oe-variantes" style="margin-top:8px"></div>
+    <div id="oe-variantes" style="margin-top:8px;font-size:12px"></div>
   </div>
   <div class="card">
     <div class="ct">2. Líneas de la orden</div>
@@ -9172,24 +9178,37 @@ async function oeAbrir(){
   }catch(e){ oeMsg('⚠ '+e.message+(/pt_ficha|ordenes_envio|pt_stock|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "orden_envio_setup.sql" (y "pt_stock_setup.sql") en Supabase.':'')); }
   const f=document.getElementById('oe-fecha'); if(f && !f.value) f.value=new Date().toISOString().slice(0,10);
   const n=document.getElementById('oe-nro'); if(n && !n.value) n.value='OE-'+String(oeOrdenes.length+1).padStart(4,'0');
-  document.getElementById('oe-bases').innerHTML=[...new Set(ptStock.map(r=>oeBase(r.clave)))].map(b=>`<option value="${escPror(b)}">`).join('');
+  const bs=[...new Set(ptStock.map(r=>oeBase(r.clave)))].sort(), selB=document.getElementById('oe-base'), prev=selB.value;
+  selB.innerHTML='<option value="">— Elegí —</option>'+bs.map(b=>`<option value="${escPror(b)}">${escPror(b)}</option>`).join(''); if(bs.includes(prev)) selB.value=prev;
   oeVariantes(); oeRender(); oeHistRender();
 }
 function oeVariantes(){
-  const q=(document.getElementById('oe-base')?.value||'').trim().toLowerCase(); const el=document.getElementById('oe-variantes'); if(!el) return;
-  if(!q){ el.innerHTML='<span class="t2" style="font-size:12px">Escribí el número de artículo y te muestro sus medidas con lo que hay en el galpón externo.</span>'; return; }
-  const vs=ptStock.filter(r=>oeBase(r.clave).toLowerCase()===q || r.clave.toLowerCase().startsWith(q));
-  el.innerHTML = vs.length ? vs.map(r=>{ const ya=oeLineas.some(l=>l.clave===r.clave);
-    return `<button class="btn" style="margin:0 6px 6px 0;${ya?'opacity:.5':''}" onclick="oeAgregar('${escPror(r.clave).replace(/'/g,"\\'")}')">＋ ${escPror(r.clave)} <span class="t2">· galpón: <b>${ptN(r.externo)}</b></span></button>`; }).join('')
-    : '<span class="t2" style="font-size:12px">No hay stock cargado para ese artículo. Cargalo en "Stock Prod. Terminado → Cargar / ajustar stock" (ubicación: Galpón externo).</span>';
+  const q=(document.getElementById('oe-base')?.value||'').trim(); const sel=document.getElementById('oe-var'); if(!sel) return;
+  const vs=q? ptStock.filter(r=>oeBase(r.clave)===q) : [];
+  sel.innerHTML = q ? (vs.length ? vs.map(r=>`<option value="${escPror(r.clave)}">${escPror(r.clave)} — hay ${ptN(r.externo)}</option>`).join('') : '<option value="">(sin stock)</option>') : '<option value="">— Elegí un artículo —</option>';
+  oeVarCambio();
 }
-function oeAgregar(clave){
-  if(oeLineas.some(l=>l.clave===clave)) return;
+function oeVarCambio(){
+  const c=document.getElementById('oe-var')?.value, el=document.getElementById('oe-variantes'); if(!el) return;
+  const r=ptStock.find(x=>x.clave===c);
+  el.innerHTML = r ? `En galpón externo: <b>${ptN(r.externo)}</b>` : (ptStock.length?'':'<span class="t2">No hay stock cargado todavía. Cargalo en "Stock Prod. Terminado → Stock" (ubicación: Galpón externo), o entra solo con los ZFE1/ZFE3 desde 2027.</span>');
+}
+function oeAgregarSel(){
+  const c=document.getElementById('oe-var').value, q=parseFloat(document.getElementById('oe-cant').value);
+  if(!c){ oeMsg('Elegí el artículo y la medida.'); return; }
+  if(!(q>0)){ oeMsg('Poné la cantidad que vas a sacar.'); return; }
+  oeMsg('');
+  oeAgregar(c,q);
+  document.getElementById('oe-cant').value='';
+}
+function oeAgregar(clave,qty){
+  const ex=oeLineas.find(l=>l.clave===clave);
+  if(ex){ if(qty) ex.qty=(+ex.qty||0)+qty; oeRender(); return; }
   const f=oeFichas[clave]||{};
-  oeLineas.push({clave,qty:'',ub:f.ub||oeDefaultUB(clave)||'',kgb:f.kg_bulto||'',m3b:f.m3_bulto||''});
-  oeRender(); oeVariantes();
+  oeLineas.push({clave,qty:qty||'',ub:f.ub||oeDefaultUB(clave)||'',kgb:f.kg_bulto||'',m3b:f.m3_bulto||''});
+  oeRender();
 }
-function oeQuitar(i){ oeLineas.splice(i,1); oeRender(); oeVariantes(); }
+function oeQuitar(i){ oeLineas.splice(i,1); oeRender(); }
 function oeCampo(i,k,v){ oeLineas[i][k]=v===''?'':parseFloat(v); oeCalc(); }
 function oeCalcLinea(l){
   const q=+l.qty||0, ub=+l.ub||0; const bu= ub>0 ? Math.ceil(q/ub) : 0;
@@ -9217,7 +9236,7 @@ function oeCalc(){
   el.innerHTML = oeLineas.length ? `Total: <b>${ptN(t.bu)}</b> bultos · <b>${ptN(t.kg)}</b> kg · <b>${t.m3.toLocaleString('es-AR',{maximumFractionDigits:3})}</b> m³ · 🚚 <b>${t.cam.toLocaleString('es-AR',{maximumFractionDigits:2})}</b> camión(es) → <b>${Math.ceil(t.cam-1e-9)}</b> completo(s) <span class="t2">(m³ ÷ ${M3_CAMION})</span>`
      + (t.falta.length?`<div style="color:var(--yw);font-size:12px;margin-top:4px">⚠ Falta unidades por bulto, kg o m³ en: ${t.falta.map(escPror).join(', ')}. El total no está completo.</div>`:'') : '';
 }
-function oeLimpiar(){ oeLineas=[]; document.getElementById('oe-dest').value=''; oeRender(); oeVariantes(); oeMsg(''); }
+function oeLimpiar(){ oeLineas=[]; document.getElementById('oe-dest').value=''; oeRender(); oeMsg(''); }
 async function oeConfirmar(){
   const lin=oeLineas.filter(l=>(+l.qty||0)>0);
   if(!lin.length){ oeMsg('Poné la cantidad en al menos un artículo.'); return; }
@@ -9241,7 +9260,7 @@ async function oeConfirmar(){
     oeMsg('Orden '+nro+' confirmada. Se descontó del galpón externo.',true);
     oeOrdenes.unshift({nro,fecha,destino:dest,lineas:lineasGuardar,bultos:t.bu,kg:t.kg,m3:t.m3,camiones:t.cam,creado_por:usr});
     oeLineas=[]; document.getElementById('oe-dest').value=''; document.getElementById('oe-nro').value='OE-'+String(oeOrdenes.length+1).padStart(4,'0');
-    oeRender(); oeVariantes(); oeHistRender();
+    oeRender(); oeHistRender();
   }catch(e){ oeMsg('⚠ '+e.message+(/pt_ficha|ordenes_envio|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "orden_envio_setup.sql" en Supabase.':'')); }
 }
 function oeHistRender(){
