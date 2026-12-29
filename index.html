@@ -247,7 +247,6 @@ html[data-theme="dark"]{
     <button class="nb ncargapdf" onclick="cerrarSubmenusNav();showSec('cargapdf',this)">Carga PDF</button>
     <button class="nb ndpico" onclick="cerrarSubmenusNav();showSec('dpico',this)">Despachos Pico <span id="dp-badge" style="display:none;background:var(--rd);color:#fff;border-radius:9px;padding:0 6px;font-size:10px;font-weight:700;margin-left:3px"></span></button>
 
-    <button class="nb" onclick="showSec('hist',this)">Historial</button>
     <button class="nb nptstock" onclick="cerrarSubmenusNav();showSec('pt',this)">Stock Prod. Terminado</button>
     <button class="nb noenvio" onclick="cerrarSubmenusNav();showSec('oe',this)">Orden de envío</button>
     <button class="nb nbaseinfo" onclick="toggleNavMenu('base-submenu')">Base de información ▾</button>
@@ -260,7 +259,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 10:00</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 12:10</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -1613,6 +1612,7 @@ async function initFromSupabase() {
   await loadZfi6Et19();
   if(stockOk) { renderStock(); renderSalidaHist(); }
   chequearET19Consumidas();
+  setTimeout(()=>{ ptSincronizar(); },2000);
 }
 
 // ═══════════════════════════════════════════
@@ -4501,6 +4501,7 @@ function confirmarSalida(){
     } else { alert('Salida confirmada. Stock actualizado (guardado en Supabase).'); }
   });
   renderSalidaHist();
+  setTimeout(()=>{ ptSincronizar(); },1200);
 }
 
 function renderSalidaHist(){
@@ -8951,22 +8952,31 @@ function packingDeReceta(rec, qty){
 
 
 // ===================== STOCK PRODUCTO TERMINADO (zona / galpón externo / clientes) =====================
-let ptStock=[], ptMovs=[], ptZfe3Pdf=[];
+let ptStock=[], ptMovs=[], ptZfe3Pdf=[], ptZfe1=[];
+// Un mismo artículo (ej: 1070/1F) puede ser IMPORTADO (viene por ZFE1) o NACIONAL (sale por ZFE3): se guardan en filas separadas
+const PT_ORI={imp:' · IMP', nac:' · NAC'};
+function ptKey(code,ori){ code=String(code||'').trim(); return /·\s*(IMP|NAC)$/.test(code) ? code : code+PT_ORI[ori]; }
 const PT_UBIC={zona:'Dentro de zona',externo:'Galpón externo',clientes:'Envío clientes'};
 function ptMsg(t,ok){ const m=document.getElementById('pt-msg'); if(!m) return; m.style.color=ok?'var(--gr)':'var(--rd)'; m.textContent=t||''; }
 function ptErr(e){ return '⚠ '+e.message+(/pt_stock|pt_mov|schema cache|does not exist/i.test(e.message)?' — falta correr el SQL "pt_stock_setup.sql" en Supabase.':''); }
 function ptN(v){ return (Number(v)||0).toLocaleString('es-AR',{maximumFractionDigits:2}); }
 async function ptAbrir(){
+  await ptSincronizar();
   try{
     ptStock = await sbFetch('pt_stock?select=*&order=clave.asc',{method:'GET',headers:{'Prefer':''}})||[];
     ptMovs  = await sbFetch('pt_mov?select=*&order=ts.desc&limit=300',{method:'GET',headers:{'Prefer':''}})||[];
     ptMsg('');
   }catch(e){ ptMsg(ptErr(e)); }
   try{ ptZfe3Pdf = await sbFetch('zfe3_productos?select=*&limit=5000',{method:'GET',headers:{'Prefer':''}})||[]; }catch(e){ ptZfe3Pdf=[]; }
+  await ptCargarZfe1();
   ptRender();
 }
 const PT_DESDE_ANIO=2027;   // se empieza de cero desde enero 2027: lo anterior no se mezcla
 function ptCuenta(sal){ const y=parseInt(ptAnioSalida(sal),10); return !isNaN(y) && y>=PT_DESDE_ANIO; }
+function ptAnioTexto(f){ f=String(f||''); let m=f.match(/^(\d{4})-/); if(m) return parseInt(m[1],10); m=f.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m?parseInt(m[3],10):NaN; }
+// ZFE1 confirmados (productos terminados que salen): año por fecha del despacho, o por fecha de alta si no tiene
+function ptZfe1Anio(z){ const y=ptAnioTexto(z.fecha); return isNaN(y)?ptAnioTexto(z.created_at):y; }
+async function ptCargarZfe1(){ try{ ptZfe1 = await sbFetch('zfe1_salidas?select=id,numero,fecha,estado,items,created_at&estado=eq.confirmado&limit=2000',{method:'GET',headers:{'Prefer':''}})||[]; }catch(e){ ptZfe1=[]; } return ptZfe1; }
 function ptAnioSalida(sal){
   const f=String(sal.zfeFecha||''); let m=f.match(/^(\d{4})-/); if(m) return m[1];
   m=f.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/)||String(sal.ts||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m?m[3]:'s/f';
@@ -8981,8 +8991,11 @@ function ptSalidosDatos(){
   // ZFE3 cargados desde CARGA PDF (el artículo se lee del propio PDF); si ya figura como salida de la app no se cuenta dos veces
   const desp=new Set();
   ptZfe3Pdf.forEach(r=>{ const y=String(r.fecha||'').slice(0,4); if(!(parseInt(y,10)>=PT_DESDE_ANIO)) return; if(anio && anio!=='todos' && y!==anio) return; if(yaEnApp.has(nz(r.despacho))) return;
-    desp.add(r.despacho); const k=String(r.articulo); if(!m[k]) m[k]={clave:k,nombre:'(CARGA PDF)',qty:0,sal:0}; m[k].qty+=+r.cantidad||0; m[k].sal++; });
+    desp.add(r.despacho); const k=ptKey(r.articulo,'nac'); if(!m[k]) m[k]={clave:k,nombre:'(CARGA PDF)',qty:0,sal:0}; m[k].qty+=+r.cantidad||0; m[k].sal++; });
   nSal+=desp.size;
+  // ZFE1 confirmados desde 2027
+  ptZfe1.forEach(z=>{ const y=ptZfe1Anio(z); if(!(y>=PT_DESDE_ANIO)) return; if(anio && anio!=='todos' && String(y)!==anio) return; nSal++;
+    (z.items||[]).forEach(it=>{ const k0=String(it.producto||'').trim(); if(!k0) return; const k=ptKey(k0,'imp'); if(!m[k]) m[k]={clave:k,nombre:'(ZFE1)',qty:0,sal:0}; m[k].qty+=+it.cant||0; m[k].sal++; }); });
   const arr=Object.values(m).sort((a,b)=>b.qty-a.qty); const tot=arr.reduce((s,r)=>s+r.qty,0);
   return {arr,tot,nSal,anio};
 }
@@ -9028,7 +9041,7 @@ async function ptAplicar(clave,nombre,delta,movs){
   await sbFetch('pt_stock',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({clave:r.clave,nombre:r.nombre,zona:r.zona,externo:r.externo,clientes:r.clientes,updated_at:new Date().toISOString()})});
   const usr=(typeof getUserLabel==='function'?getUserLabel():'')||'';
   const filas=movs.map(m=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),clave:r.clave,nombre:r.nombre,usuario:usr,...m}));
-  await sbFetch('pt_mov',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(filas)});
+  if(filas.length) await sbFetch('pt_mov',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(filas)});
   filas.forEach(f=>ptMovs.unshift({...f,ts:new Date().toISOString()}));
 }
 function ptForm(modo){
@@ -9036,7 +9049,8 @@ function ptForm(modo){
   m=document.createElement('div'); m.id='pt-form-modal';
   m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
   const ubOpt=sel=>Object.entries(PT_UBIC).map(([k,v])=>`<option value="${k}"${k===sel?' selected':''}>${v}</option>`).join('');
-  const art=`<div class="ff"><label>Artículo (ej: 3072/1)</label><input id="ptf-clave" list="pt-claves" oninput="ptFormAuto()"/><datalist id="pt-claves">${ptStock.map(r=>`<option value="${escPror(r.clave)}">${escPror(r.nombre||'')}</option>`).join('')}</datalist></div>
+  const art=`<div class="fr"><div class="ff"><label>Artículo (ej: 1070/1F)</label><input id="ptf-clave" list="pt-claves" oninput="ptFormAuto()"/><datalist id="pt-claves">${ptStock.map(r=>`<option value="${escPror(r.clave)}">${escPror(r.nombre||'')}</option>`).join('')}</datalist></div>
+    <div class="ff" style="max-width:150px"><label>Origen</label><select id="ptf-ori"><option value="nac">Nacional (ZFE3)</option><option value="imp">Importado (ZFE1)</option></select></div></div>
     <div class="ff"><label>Descripción</label><input id="ptf-nombre"/></div>`;
   m.innerHTML = modo==='ajuste'
    ? `<div class="card" style="max-width:480px;width:100%"><div class="ct">✏️ Cargar / ajustar stock</div>${art}
@@ -9053,7 +9067,7 @@ function ptForm(modo){
 }
 function ptFormAuto(){ const c=document.getElementById('ptf-clave').value.trim(); const r=ptStock.find(x=>x.clave===c); if(r&&!document.getElementById('ptf-nombre').value) document.getElementById('ptf-nombre').value=r.nombre||''; }
 async function ptFormOk(modo){
-  const em=document.getElementById('ptf-msg'); const clave=document.getElementById('ptf-clave').value.trim(), nombre=document.getElementById('ptf-nombre').value.trim(), cant=parseFloat(document.getElementById('ptf-cant').value), nota=document.getElementById('ptf-nota').value.trim();
+  const em=document.getElementById('ptf-msg'); const clave0=document.getElementById('ptf-clave').value.trim(), clave=clave0?ptKey(clave0,document.getElementById('ptf-ori').value):'', nombre=document.getElementById('ptf-nombre').value.trim(), cant=parseFloat(document.getElementById('ptf-cant').value), nota=document.getElementById('ptf-nota').value.trim();
   if(!clave){ em.textContent='Poné el artículo.'; return; }
   if(isNaN(cant)||cant<0){ em.textContent='Poné una cantidad válida.'; return; }
   try{
@@ -9148,6 +9162,7 @@ function oeDefaultUB(clave){
   return '';
 }
 async function oeAbrir(){
+  await ptSincronizar();
   try{
     ptStock = await sbFetch('pt_stock?select=*&order=clave.asc',{method:'GET',headers:{'Prefer':''}})||[];
     (await sbFetch('pt_ficha?select=*',{method:'GET',headers:{'Prefer':''}})||[]).forEach(f=>{ oeFichas[f.clave]=f; });
@@ -9251,11 +9266,46 @@ function oeImprimir(idx){
   iframe.srcdoc='<!DOCTYPE html><html><head><meta charset="UTF-8"><style>'+css+'</style></head><body>'+body+'</body></html>';
 }
 
+
+// ── Ingreso automático al GALPÓN EXTERNO: todo ZFE3 con fecha desde 01/01/2027 suma su mercadería (sin duplicar) ──
+let _ptSyncEnCurso=false;
+async function ptSincronizar(){
+  if(_ptSyncEnCurso) return; _ptSyncEnCurso=true;
+  try{
+    const cand=[];   // {id, clave, nombre, cant, salida_nro, zfe_nro}
+    const nz=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const yaEnApp=new Set();
+    (salidaHistorial||[]).forEach(sal=>{
+      if(sal.zfeNro) yaEnApp.add(nz(sal.zfeNro));
+      if(!ptCuenta(sal)) return;
+      ptArticulosDeSalida(sal).forEach(a=>{ if(a.qty>0) cand.push({id:'sal|'+sal.nro+'|'+a.clave,clave:a.clave,nombre:a.nombre,cant:a.qty,salida_nro:sal.nro,zfe_nro:sal.zfeNro||null}); });
+    });
+    let pdf=[]; try{ pdf=await sbFetch('zfe3_productos?select=*&limit=5000',{method:'GET',headers:{'Prefer':''}})||[]; }catch(e){ pdf=[]; }
+    pdf.forEach(r=>{ const y=parseInt(String(r.fecha||'').slice(0,4),10); if(!(y>=PT_DESDE_ANIO)) return; if(yaEnApp.has(nz(r.despacho))) return;
+      if((+r.cantidad||0)>0) cand.push({id:'pdf|'+r.despacho+'|'+r.item,clave:ptKey(r.articulo,'nac'),nombre:'',cant:+r.cantidad,salida_nro:null,zfe_nro:r.despacho}); });
+    // ZFE1 confirmados desde 2027: su mercadería (producto terminado) también ingresa al galpón externo
+    await ptCargarZfe1();
+    ptZfe1.forEach(z=>{ if(!(ptZfe1Anio(z)>=PT_DESDE_ANIO)) return;
+      (z.items||[]).forEach((it,i)=>{ const k=String(it.producto||'').trim(); if(!k||!((+it.cant||0)>0)) return; cand.push({id:'z1|'+z.id+'|'+(it.tid||i),clave:ptKey(k,'imp'),nombre:'',cant:+it.cant,salida_nro:null,zfe_nro:z.numero||null}); }); });
+    if(!cand.length) return 0;
+    ptStock = await sbFetch('pt_stock?select=*&order=clave.asc',{method:'GET',headers:{'Prefer':''}})||[];
+    const usr='automático';
+    // se registran los movimientos; los que ya existían (mismo id) se ignoran → nunca se suma dos veces
+    const nuevos=await sbFetch('pt_mov',{method:'POST',headers:{'Prefer':'resolution=ignore-duplicates,return=representation'},body:JSON.stringify(cand.map(c=>({id:c.id,clave:c.clave,nombre:c.nombre,tipo:(c.id.startsWith('z1|')?'ingreso ZFE1':'ingreso ZFE3'),desde:null,hacia:'externo',cant:c.cant,salida_nro:c.salida_nro,zfe_nro:c.zfe_nro,usuario:usr,nota:'ingreso automático al galpón externo'})))})||[];
+    const por={};
+    nuevos.forEach(m=>{ por[m.clave]=(por[m.clave]||0)+(+m.cant||0); });
+    for(const [clave,qty] of Object.entries(por)){ const c=cand.find(x=>x.clave===clave); await ptAplicar(clave,(c&&c.nombre)||'',{externo:qty},[]); }
+    if(nuevos.length && typeof showToast==='function') showToast(nuevos.length+' artículo(s) ingresados al galpón externo');
+    return nuevos.length;
+  }catch(e){ return 0; }
+  finally{ _ptSyncEnCurso=false; }
+}
+
 // ── Al confirmar un ZFE3: ¿cada artículo va al galpón externo, a clientes o dividido? ──
 function ptArticulosDeSalida(sal){
   const m={};
-  (sal.lineas||[]).forEach(l=>{ const k=String(l.artNum||l.n)+(l.med||''); if(!m[k]) m[k]={clave:k,nombre:l.n||'',qty:0}; m[k].qty+=+l.qty||0; });
-  (sal.sabanas||[]).forEach(l=>{ const k=String(l.codigo||l.receta_codigo); if(!m[k]) m[k]={clave:k,nombre:l.receta_nombre||'',qty:0}; m[k].qty+=+l.cantidad||0; });
+  (sal.lineas||[]).forEach(l=>{ const k=ptKey(String(l.artNum||l.n)+(l.med||''),'nac'); if(!m[k]) m[k]={clave:k,nombre:l.n||'',qty:0}; m[k].qty+=+l.qty||0; });
+  (sal.sabanas||[]).forEach(l=>{ const k=ptKey(String(l.codigo||l.receta_codigo),'nac'); if(!m[k]) m[k]={clave:k,nombre:l.receta_nombre||'',qty:0}; m[k].qty+=+l.cantidad||0; });
   return Object.values(m);
 }
 async function ptOfrecerDestino(sal){
