@@ -262,7 +262,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 30/12 10:30</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 30/12 11:20</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -9829,10 +9829,33 @@ function renderRecetasSabana(){
 }
 
 
+
+// ── Pide el PIN de administración (el mismo con el que se carga stock) antes de una acción delicada ──
+function pedirPinAdmin(motivo){
+  return new Promise(resolve=>{
+    let m=document.getElementById('pin-accion-modal'); if(m) m.remove();
+    m=document.createElement('div'); m.id='pin-accion-modal';
+    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+    m.innerHTML=`<div class="card" style="max-width:340px;width:100%"><div class="ct">🔒 PIN requerido</div>
+      <div style="font-size:12px;margin-bottom:10px">${escPror(motivo||'Ingresá el PIN para continuar.')}</div>
+      <input id="pin-accion-inp" type="password" maxlength="6" placeholder="· · · · · ·" style="width:100%;text-align:center;letter-spacing:6px;font-size:18px"/>
+      <div id="pin-accion-err" style="display:none;color:var(--rd);font-size:12px;margin-top:6px">PIN incorrecto.</div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn btnp" id="pin-accion-ok">Confirmar</button><button class="btn" id="pin-accion-no">Cancelar</button></div></div>`;
+    document.body.appendChild(m);
+    const inp=document.getElementById('pin-accion-inp'); setTimeout(()=>inp.focus(),50);
+    const cerrar=v=>{ m.remove(); resolve(v); };
+    const probar=()=>{ if(inp.value===currentPin) cerrar(true); else { document.getElementById('pin-accion-err').style.display='block'; inp.value=''; inp.focus(); } };
+    document.getElementById('pin-accion-ok').onclick=probar;
+    document.getElementById('pin-accion-no').onclick=()=>cerrar(false);
+    inp.addEventListener('keyup',e=>{ if(e.key==='Enter') probar(); if(e.key==='Escape') cerrar(false); });
+  });
+}
+
 // ── Modificar / eliminar un producto mal cargado (Nuevo producto) ──
 let npEditId=null;
-function npEditar(id){
+async function npEditar(id){
   const r=recetasSabana.find(x=>x.id===id); if(!r) return;
+  if(!(await pedirPinAdmin('Para modificar "'+r.articulo_codigo+'" ingresá tu PIN.'))) return;
   npEditId=id;
   const set=(i,v)=>{ const e=document.getElementById(i); if(e) e.value=(v==null?'':v); };
   set('sab-familia',r.familia||'Sábana'); set('sab-codigo',r.articulo_codigo); set('sab-nombre',r.articulo_nombre); set('sab-ncm',r.ncm);
@@ -9862,6 +9885,7 @@ function npCancelarEdicion(yaGuardado){
 async function npEliminar(id){
   const r=recetasSabana.find(x=>x.id===id); if(!r) return;
   if(!confirm('¿Eliminar "'+r.articulo_codigo+' — '+r.articulo_nombre+'" (RIP '+(r.rip||'')+')?\n\nSe borra esta receta. Las salidas que ya la usaron conservan sus datos, pero ya no vas a poder elegirla para salidas nuevas.')) return;
+  if(!(await pedirPinAdmin('Para eliminar "'+r.articulo_codigo+'" ingresá tu PIN.'))) return;
   try{
     await sbFetch('ctzf_sabanas?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}});
     if(npEditId===id) npCancelarEdicion();
@@ -9872,6 +9896,7 @@ async function npEliminar(id){
 
 async function borrarRecetaSabana(id){
   if(!confirm('¿Borrar esta receta?')) return;
+  if(!(await pedirPinAdmin('Para borrar la receta ingresá tu PIN.'))) return;
   try{
     await sbFetch('ctzf_sabanas?id=eq.'+encodeURIComponent(id), {method:'DELETE', headers:{'Prefer':'return=minimal'}});
     await loadRecetasSabana();
