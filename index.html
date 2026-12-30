@@ -262,7 +262,7 @@ html[data-theme="dark"]{
     <button class="nb nstockreal" style="display:none" onclick="showSec('stock',this)"></button>
     <button class="nb nmerc" style="display:none" onclick="showSec('merc',this)"></button>
   </div>
-  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 29/12 13:40</div>
+  <div id="app-version" style="font-size:9px;color:var(--tx3);padding:2px 10px">Versión 30/12 10:30</div>
   <button class="nb" id="theme-btn" onclick="ciclarTema()" ondblclick="configurarHorarioTema()" title="Un toque: cambia Auto / Claro / Oscuro. Doble toque: elegir el horario del modo oscuro automático">Tema: Auto</button>
   <div id="presence-badge" class="presence-roster" title="Tocá cualquier nombre para cambiar quién sos" style="cursor:pointer" onclick="cambiarUsuario()">
     <span class="p-user" id="p-javier">Javier</span>
@@ -8832,6 +8832,13 @@ async function guardarRecetaSabana(){
   const who = localStorage.getItem('ga_user_label')||'alguien';
 
   try{
+    if(npEditId){
+      const pu=isNaN(uniBulto)?null:uniBulto, pp=isNaN(pesoUnit)?null:pesoUnit, pr=isNaN(precioUnit)?null:precioUnit;
+      await sbFetch('ctzf_sabanas?id=eq.'+encodeURIComponent(npEditId), {method:'PATCH', headers:{'Prefer':'return=minimal'},
+        body: JSON.stringify({articulo_codigo:codigo, articulo_nombre:nombre, ncm, rip, ctzf_numero:ctzf, familia, unid_por_bulto:pu, peso_unit_kg:pp, precio_unit_usd:pr, cantidad_base:cantBase, materiales:JSON.stringify(materiales)})});
+      msg.style.color='var(--gr)'; msg.textContent=`✓ ${familia} ${codigo} (${rip}) modificado.`;
+      npCancelarEdicion(true); await loadRecetasSabana(); return;
+    }
     await sbFetch('ctzf_sabanas', {
       method:'POST', headers:{'Prefer':'return=minimal'},
       body: JSON.stringify({
@@ -9784,7 +9791,9 @@ async function loadRecetasSabana(){
 function renderRecetasSabana(){
   const np = document.getElementById('np-lista');
   if(np) np.innerHTML = !recetasSabana.length ? '<div class="empty">Ninguno todavía.</div>'
-    : recetasSabana.map(r=>`<div style="padding:5px 4px;border-bottom:1px solid var(--bd);font-size:12px"><span class="bdg bb">${(r.familia||'Sábana')}</span> <b class="mono">${r.articulo_codigo}</b> — ${r.articulo_nombre} <span style="color:var(--tx3)">· RIP ${r.rip}</span></div>`).join('');
+    : recetasSabana.map(r=>`<div style="padding:5px 4px;border-bottom:1px solid var(--bd);font-size:12px"><span class="bdg bb">${(r.familia||'Sábana')}</span> <b class="mono">${r.articulo_codigo}</b> — ${r.articulo_nombre} <span style="color:var(--tx3)">· RIP ${r.rip}</span> <span style="color:var(--tx3)">· CTZF ${r.ctzf_numero||'—'}</span>
+      <button class="btn" style="padding:2px 8px;font-size:10px;margin-left:8px" onclick="npEditar('${r.id}')">✏ Modificar</button>
+      <button class="btn btnd" style="padding:2px 8px;font-size:10px" onclick="npEliminar('${r.id}')">🗑 Eliminar</button></div>`).join('');
   const el = document.getElementById('sab-lista');
   if(!el) return;
   if(!recetasSabana.length){ el.innerHTML='<div class="empty">Ninguna receta cargada todavía.</div>'; return; }
@@ -9817,6 +9826,48 @@ function renderRecetasSabana(){
         </div>`;
       }).join('')}
     </div>`).join('');
+}
+
+
+// ── Modificar / eliminar un producto mal cargado (Nuevo producto) ──
+let npEditId=null;
+function npEditar(id){
+  const r=recetasSabana.find(x=>x.id===id); if(!r) return;
+  npEditId=id;
+  const set=(i,v)=>{ const e=document.getElementById(i); if(e) e.value=(v==null?'':v); };
+  set('sab-familia',r.familia||'Sábana'); set('sab-codigo',r.articulo_codigo); set('sab-nombre',r.articulo_nombre); set('sab-ncm',r.ncm);
+  set('sab-rip',r.rip); set('sab-ctzf',r.ctzf_numero); set('sab-cantbase',r.cantidad_base); set('sab-unibulto',r.unid_por_bulto); set('sab-pesounit',r.peso_unit_kg); set('sab-preciounit',r.precio_unit_usd);
+  document.getElementById('sab-insumos-lista').innerHTML=''; sabInsumoIndices=[];
+  let mats=[]; try{ mats=JSON.parse(r.materiales||'[]'); }catch(e){}
+  if(!mats.length) mats=[{}];
+  mats.forEach(m=>{ agregarInsumoSabana(); const idx=sabInsumoIndices[sabInsumoIndices.length-1];
+    set('sab-ins-nombre-'+idx,m.nombre); set('sab-ins-ncm-'+idx,m.ncm); set('sab-ins-cant-'+idx,m.cantidad); set('sab-ins-unidad-'+idx,m.unidad||'U'); });
+  sabAutoConsumos=false;
+  try{ calcPesoProducto(); }catch(e){}
+  let b=document.getElementById('np-edit-banner');
+  if(!b){ b=document.createElement('div'); b.id='np-edit-banner'; b.style.cssText='margin:0 0 10px;padding:8px 10px;border:1px solid var(--or);border-radius:var(--rs);font-size:12px;color:var(--or);display:flex;gap:10px;align-items:center;flex-wrap:wrap'; const card=document.getElementById('sab-codigo').closest('.card'); card.insertBefore(b,card.children[1]); }
+  b.innerHTML=`✏ Estás <b>modificando</b> ${escPror(r.articulo_codigo)} (RIP ${escPror(r.rip||'')}). Cambiá lo que haga falta y tocá "Guardar cambios". <button class="btn" style="padding:2px 8px;font-size:11px" onclick="npCancelarEdicion()">Cancelar</button>`;
+  b.style.display='flex';
+  const gb=[...document.querySelectorAll('#sec-nuevoprod button')].find(x=>/Guardar receta|Guardar cambios/.test(x.textContent)); if(gb) gb.textContent='✓ Guardar cambios';
+  document.getElementById('sab-codigo').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function npCancelarEdicion(yaGuardado){
+  npEditId=null;
+  const b=document.getElementById('np-edit-banner'); if(b) b.style.display='none';
+  const gb=[...document.querySelectorAll('#sec-nuevoprod button')].find(x=>/Guardar receta|Guardar cambios/.test(x.textContent)); if(gb) gb.textContent='✓ Guardar receta';
+  ['sab-codigo','sab-nombre','sab-ncm','sab-rip','sab-ctzf','sab-cantbase','sab-unibulto','sab-pesounit','sab-preciounit'].forEach(i=>{ const e=document.getElementById(i); if(e) e.value=''; });
+  document.getElementById('sab-insumos-lista').innerHTML=''; sabInsumoIndices=[]; agregarInsumoSabana();
+  const pv=document.getElementById('sab-peso-prev'); if(pv) pv.textContent='';
+}
+async function npEliminar(id){
+  const r=recetasSabana.find(x=>x.id===id); if(!r) return;
+  if(!confirm('¿Eliminar "'+r.articulo_codigo+' — '+r.articulo_nombre+'" (RIP '+(r.rip||'')+')?\n\nSe borra esta receta. Las salidas que ya la usaron conservan sus datos, pero ya no vas a poder elegirla para salidas nuevas.')) return;
+  try{
+    await sbFetch('ctzf_sabanas?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}});
+    if(npEditId===id) npCancelarEdicion();
+    await loadRecetasSabana();
+    const m=document.getElementById('sab-msg'); if(m){ m.style.display='block'; m.style.color='var(--gr)'; m.textContent='✓ Eliminado.'; }
+  }catch(e){ alert('No pude eliminarlo: '+e.message); }
 }
 
 async function borrarRecetaSabana(id){
